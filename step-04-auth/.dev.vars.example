@@ -1,0 +1,11 @@
+# Local settings for `wrangler dev`. Copy this file to .dev.vars (never committed)
+# and fill in real values there.
+
+# Signs sessions and protects the token-signing keys. At least 32 random
+# characters. Make one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Deployed, set it with: npx.cmd wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-me-with-32-plus-random-characters
+
+# Locally the Worker runs here; this overrides the deployed URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
