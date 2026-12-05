@@ -1,0 +1,56 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// Each step deploys as its own Worker, so earlier steps stay live for grading.
+	"name": "learn-mcp-step-05",
+	"main": "src/index.ts",
+	// The day this step was created, in UTC (Wrangler rejects a date that is still
+	// in the future in UTC). No nodejs_compat flag: Node.js compatibility is on by
+	// default for dates from 2026-08-04.
+	"compatibility_date": "2026-12-05",
+	// No KV binding: step 05 replaced the KV notes with sales data in Neon. The
+	// business database is reached through the DATABASE_URL secret (src/db.ts),
+	// set with `wrangler secret put DATABASE_URL` and, locally, in .dev.vars.
+	// Step 04's notes namespace is untouched; step 04 still uses it.
+	//
+	// The auth database, in Cloudflare D1 (SQLite). Better Auth keeps users,
+	// sessions, signing keys, registered apps (Claude, ChatGPT), companies and
+	// members here. D1 holds auth data ONLY; business data moves to Neon in step 05.
+	// Locally (dev and tests), Wrangler simulates it in .wrangler/, so test users
+	// never reach the real database. Deployed, it is the database
+	// "learn-mcp-step-05-auth", made with wrangler d1 create (NOT step 04's, so the
+	// steps never share users, apps or sign-in keys). Like the KV id, the
+	// database id is not a secret.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "learn-mcp-step-05-auth",
+			"database_id": "f2f3aca2-22d9-4b68-bf7f-85ea9d932181",
+			// Schema changes are numbered SQL files in this folder, applied in order
+			// with wrangler d1 migrations apply. D1 records which ones already ran.
+			"migrations_dir": "migrations"
+			// No "remote": true here on purpose: that would make wrangler dev read
+			// and write the REAL auth database while you develop.
+		}
+	],
+	// Bundling fix. Better Auth's OAuth provider loads one of its own files with a
+	// dynamic import(), so esbuild (Wrangler's bundler) wraps Zod to start it
+	// lazily. The MCP SDK imports Zod as "zod/v4", a second path to the same code
+	// that esbuild doesn't start in time, and the deployed Worker crashed on load
+	// with "ZodLazy is not a constructor" (the tests, bundled by Vite, passed).
+	// In Zod 4, "zod/v4" and "zod" are the same API, so send both through "zod".
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Plain settings, not secrets. BETTER_AUTH_URL is this Worker's public origin:
+	// Better Auth builds its links, the token issuer and the /mcp resource from
+	// it. Locally, .dev.vars overrides it with http://localhost:8787.
+	// The secret BETTER_AUTH_SECRET is NOT here: it comes from .dev.vars locally
+	// and from `wrangler secret put BETTER_AUTH_SECRET` when deployed.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-05.khubaibxheikh296.workers.dev"
+	},
+	// Keep Worker logs so we can debug a deployed server in the dashboard.
+	"observability": {
+		"enabled": true
+	}
+}
