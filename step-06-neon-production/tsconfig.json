@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    // TypeScript only type-checks here. Wrangler (esbuild) does the bundling.
+    "noEmit": true,
+    "strict": true,
+
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "ESNext",
+    // "bundler" matches how Wrangler resolves imports, including package exports
+    // like "agents/mcp/server".
+    "moduleResolution": "bundler",
+    // esbuild compiles one file at a time, so every file must be safe to compile alone.
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+
+    // Workers runtime types come from `wrangler types`; Node types cover the
+    // node:* APIs that are on by default from compatibility_date 2026-08-04.
+    // The vitest-plugin types add the cloudflare:test module used by tests.
+    "types": ["./worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types"],
+
+    // Don't type-check every library's .d.ts files, only our own code.
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "auth.schema.ts", "vitest.config.ts", "worker-configuration.d.ts"]
+}
