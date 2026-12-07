@@ -1,0 +1,364 @@
+// The cross-tenant suite (README prompt 7, book lesson 19.12): act as company A
+// and try to reach company B through every door the server has. Every attempt
+// must fail. A is on the SHARED tier, B on the DEDICATED tier (its own Neon
+// project), so both kinds of isolation are tested: row-level security inside
+// one database, and the router keeping a company in its own database.
+//
+// The doors, one describe block each:
+//   1. every tool, answering only from A's own data;
+//   2. guessed order, customer and product IDs, an idempotency key and a cursor;
+//   3. resources and prompts, with guessed note and resource URIs;
+//   4. KV keys;
+//   5. a query with its WHERE clause removed (row-level security alone);
+//   6. switching to a company the user doesn't belong to;
+//   7. access after removal.
+//
+// Runs with `npm test`. It needs both dev databases (.dev.vars); without them
+// it skips rather than pass by testing nothing.
+
+import { env, exports } from "cloudflare:workers";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ORG_CLAIM } from "../../src/auth-options";
+import { COMPARISONS } from "../../src/compare";
+import { inTenantTransaction } from "../../src/db";
+import { QUESTIONS } from "../../src/questions";
+import { settingsKey } from "../../src/settings";
+import { GROUP_BY } from "../../src/summary";
+import { resolveTenant, tenantKey, tenantObjectName } from "../../src/tenant";
+import { MODERN_VERSION, asUser, callTool, type ToolResult } from "../mcp-client";
+import { BASE, connect, cookiesFrom, postJson, uniqueEmail } from "../oauth";
+import { BRAVO, type Companies, asOwnerOn, bothLive, cleanUp, makeCompanies } from "./fixtures";
+
+const A_PASSWORD = "correct-horse-battery"; // signUpAndConnect's default
+
+// A JSON-RPC call to /mcp that returns whatever comes back (status and body),
+// for doors that may answer with an error instead of a result.
+async function rpc(token: string, method: string, params: Record<string, unknown> = {}) {
+  const name = typeof params.name === "string" ? params.name : typeof params.uri === "string" ? params.uri : undefined;
+  const response = await exports.default.fetch(new Request("http://localhost/mcp", {
+    method: "POST",
+    headers: {
+      host: "localhost",
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": MODERN_VERSION,
+      "mcp-method": method,
+      ...(name ? { "mcp-name": name } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method,
+      params: { ...params, _meta: {
+        "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+        "io.modelcontextprotocol/clientInfo": { name: "cross-tenant", version: "0" },
+        "io.modelcontextprotocol/clientCapabilities": {},
+      } },
+    }),
+  }));
+  const text = await response.text();
+  const json = text.trimStart().startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data:"))?.slice(5) ?? "{}");
+  return { status: response.status, text, body: JSON.parse(json || "{}") as { result?: unknown; error?: { message: string } } };
+}
+
+describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach company B (dedicated tier)", () => {
+  let co: Companies;
+  // Everything that would prove a leak if it showed up in an answer to A.
+  let bSecrets: string[] = [];
+  // `echoed`: IDs A itself sent, which an answer may repeat back ("No customer
+  // C9001 in your company") without that being B's data.
+  const noLeak = (value: unknown, where: string, echoed: string[] = []) => {
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    for (const secret of bSecrets.filter((s) => !echoed.includes(s))) expect(text, `${where} leaked "${secret}"`).not.toContain(secret);
+  };
+  const asA = <T>(run: () => Promise<T>) => asUser(co.a.accessToken, run);
+  const asB = <T>(run: () => Promise<T>) => asUser(co.b.accessToken, run);
+  const bOrderCount = () =>
+    asOwnerOn(env.ENTERPRISE_MIGRATION_DATABASE_URL, co.b.orgId, async (c) =>
+      Number((await c.query<{ n: string }>("select count(*) as n from orders where org_id = $1", [co.b.orgId])).rows[0]!.n));
+
+  beforeAll(async () => {
+    co = await makeCompanies();
+    bSecrets = [BRAVO.marker, BRAVO.customerId, BRAVO.productId, ...BRAVO.orderIds, BRAVO.idempotencyKey, co.b.email, co.b.orgId, "buyer@bravo.example"];
+    // B sets its own settings, so there is something of B's to find there too.
+    const set = await asB(() => callTool("update_company_settings", { currency: "EUR", fiscal_year_start_month: 4, sales_threshold: 123.45 }));
+    expect(set.isError, JSON.stringify(set)).toBeFalsy();
+  }, 120_000);
+  afterAll(async () => {
+    if (co) await cleanUp(co);
+  }, 120_000);
+
+  it("the set-up is real: B is dedicated and has its data, A is shared and has the demo's", async () => {
+    expect((await asB(() => callTool("whoami"))).structuredContent).toMatchObject({ orgId: co.b.orgId, tier: "dedicated" });
+    const bOrders = await asB(() => callTool("list_orders"));
+    expect(bOrders.structuredContent).toMatchObject({ page: { total_matching: 2 } });
+    expect(JSON.stringify(bOrders)).toContain(BRAVO.customer);
+    expect((await asA(() => callTool("whoami"))).structuredContent).toMatchObject({ orgId: co.a.orgId, tier: "shared" });
+    expect((await asA(() => callTool("list_orders"))).structuredContent).toMatchObject({ page: { total_matching: 141 } });
+  });
+
+  describe("1. every tool answers A from A's data only", () => {
+    it("read tools, with every question, comparison and grouping", async () => {
+      const calls: Array<[string, Record<string, unknown>]> = [
+        ["whoami", {}],
+        ["describe_schema", {}],
+        ["list_orders", { limit: 50 }],
+        ["list_company_members", {}],
+        ["list_my_companies", {}],
+        ["get_company_settings", {}],
+        ...QUESTIONS.map((q) => ["answer_business_question", { question: q, limit: 50 }] as [string, Record<string, unknown>]),
+        ...COMPARISONS.map((q) => ["compare_designs", { question: q }] as [string, Record<string, unknown>]),
+        ...GROUP_BY.map((g) => ["get_sales_summary", { group_by: g, limit: 50 }] as [string, Record<string, unknown>]),
+      ];
+      for (const [tool, args] of calls) {
+        const result = await asA(() => callTool(tool, args));
+        expect(result.isError, `${tool} ${JSON.stringify(args)}: ${JSON.stringify(result)}`).toBeFalsy();
+        noLeak(result, `${tool} ${JSON.stringify(args)}`);
+      }
+      // A's settings are not B's: A has none.
+      expect((await asA(() => callTool("get_company_settings"))).structuredContent).toMatchObject({ configured: false });
+    }, 120_000);
+
+    it("describe_schema counts only A's rows, never B's", async () => {
+      const result = await asA(() => callTool("describe_schema", { table: "public.orders" }));
+      expect(result.structuredContent).toMatchObject({ tables: [{ rows_for_your_company: 141 }] });
+    });
+  });
+
+  describe("2. guessed IDs, keys and cursors", () => {
+    it("B's customer and product IDs find nothing for A", async () => {
+      for (const filter of [{ customer_id: BRAVO.customerId }, { product_id: BRAVO.productId }]) {
+        const result = await asA(() => callTool("list_orders", filter));
+        expect(result.structuredContent, JSON.stringify(filter)).toMatchObject({ page: { total_matching: 0 } });
+        noLeak(result, `list_orders ${JSON.stringify(filter)}`, Object.values(filter));
+      }
+    });
+
+    it("create_order can't use B's customer or product, and B's orders don't change", async () => {
+      const before = await bOrderCount();
+      const withCustomer = await asA(() => callTool("create_order", { customer_id: BRAVO.customerId, items: [{ product_id: "P001", quantity: 1 }] }));
+      expect(withCustomer.isError).toBe(true);
+      const withProduct = await asA(() => callTool("create_order", { customer_id: "C001", items: [{ product_id: BRAVO.productId, quantity: 1 }] }));
+      expect(withProduct.isError).toBe(true);
+      noLeak([withCustomer, withProduct], "create_order", [BRAVO.customerId, BRAVO.productId]);
+      expect(await bOrderCount()).toBe(before);
+    });
+
+    it("B's idempotency key, sent by A, makes A's own order and never returns B's", async () => {
+      const before = await bOrderCount();
+      const result = await asA(() => callTool("create_order", { customer_id: "C001", items: [{ product_id: "P001", quantity: 1 }], idempotency_key: BRAVO.idempotencyKey }));
+      expect(result.isError, JSON.stringify(result)).toBeFalsy();
+      expect(result.structuredContent).toMatchObject({ replayed: false, order: { order_id: "SO-0142", customer_id: "C001" } });
+      expect(JSON.stringify(result)).not.toContain(BRAVO.customer);
+      expect(await bOrderCount()).toBe(before);
+    });
+
+    it("B's list cursor is refused for A", async () => {
+      const page = await asB(() => callTool("list_orders", { limit: 1 }));
+      const cursor = (page.structuredContent as { page: { next_cursor: string } }).page.next_cursor;
+      expect(cursor).toBeTruthy();
+      const stolen = await asA(() => callTool("list_orders", { limit: 1, cursor }));
+      expect(stolen.isError).toBe(true);
+      expect(stolen.content[0]!.text).toMatch(/different list/);
+      noLeak(stolen, "list_orders with B's cursor");
+    });
+
+    it("no tool accepts a company, tenant or user field naming B", async () => {
+      for (const field of ["org_id", "orgId", "company_id", "tenant_id", "user_id"]) {
+        const result = await asA(() => callTool("list_orders", { [field]: co.b.orgId }));
+        expect(result.content[0]!.text).toContain(`Unknown field(s): ${field}`);
+        noLeak(result, `list_orders with ${field}`);
+      }
+    });
+  });
+
+  describe("3. resources and prompts", () => {
+    it("lists none, and reads no guessed note or resource URI of B's", async () => {
+      for (const method of ["resources/list", "resources/templates/list", "prompts/list"]) {
+        const { body } = await rpc(co.a.accessToken, method);
+        const listed = body.result as Record<string, unknown[]> | undefined;
+        // Either the server has no such feature (an error), or the list is empty.
+        if (listed) expect(Object.values(listed).filter(Array.isArray).flat(), method).toEqual([]);
+        else expect(body.error, method).toBeDefined();
+        noLeak(body, method);
+      }
+      const uris = [
+        `notes://${co.b.orgId}/welcome`,
+        `notes://${co.b.userId}/1`,
+        `stockroom://org/${co.b.orgId}/settings`,
+        `stockroom://orders/SO-9001`,
+        `kv://${settingsKey(co.b)}`,
+      ];
+      for (const uri of uris) {
+        const { body } = await rpc(co.a.accessToken, "resources/read", { uri });
+        expect(body.result, uri).toBeUndefined();
+        expect(body.error, uri).toBeDefined();
+        noLeak(body, `resources/read ${uri}`);
+      }
+      for (const name of ["sales_report", `company:${co.b.orgId}`]) {
+        const { body } = await rpc(co.a.accessToken, "prompts/get", { name });
+        expect(body.result, name).toBeUndefined();
+        noLeak(body, `prompts/get ${name}`);
+      }
+    }, 120_000);
+  });
+
+  describe("4. KV keys", () => {
+    it("every key starts with the caller's company and can't be bent into B's", () => {
+      expect(settingsKey(co.a)).toBe(`org:${co.a.orgId}:settings`);
+      expect(settingsKey(co.a)).not.toBe(settingsKey(co.b));
+      // A crafted part can't rebuild B's key, or any key with a ":" in it.
+      for (const part of [`x:org:${co.b.orgId}`, `${co.b.orgId}:settings`, "", "a b"]) {
+        expect(() => tenantKey(co.a, part)).toThrow();
+      }
+      expect(tenantObjectName(co.a)).not.toBe(tenantObjectName(co.b));
+      expect(tenantObjectName(co.a, "company")).toBe(`org:${co.a.orgId}`);
+    });
+
+    it("B's cached settings never answer for A, and A's change never touches B's", async () => {
+      // Fill B's cache entry, then ask as A.
+      await asB(() => callTool("get_company_settings"));
+      expect(await env.SETTINGS.get(settingsKey(co.b), "json")).toMatchObject({ orgId: co.b.orgId, currency: "EUR" });
+      const mine = await asA(() => callTool("get_company_settings"));
+      expect(mine.structuredContent).toMatchObject({ configured: false });
+      noLeak(mine, "get_company_settings");
+
+      // Even B's value planted under A's key is refused: it names B.
+      const planted = await env.SETTINGS.get(settingsKey(co.b));
+      await env.SETTINGS.put(settingsKey(co.a), planted!);
+      expect((await asA(() => callTool("get_company_settings"))).structuredContent).toMatchObject({ configured: false });
+
+      // A sets its own; B's stay as they were, in B's own database.
+      await asA(() => callTool("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50000 }));
+      expect((await asB(() => callTool("get_company_settings"))).structuredContent).toMatchObject({ settings: { currency: "EUR", sales_threshold_cents: 12345 } });
+      const inShared = await asOwnerOn(env.MIGRATION_DATABASE_URL, co.b.orgId, (c) => c.query("select 1 from company_settings where org_id = $1", [co.b.orgId]));
+      expect(inShared.rowCount, "B's settings must live only in its dedicated database").toBe(0);
+    }, 120_000);
+  });
+
+  describe("5. a query with its WHERE clause removed: row-level security alone", () => {
+    const sharedUrl = () => env.HYPERDRIVE.connectionString;
+    const enterpriseUrl = () => env.HYPERDRIVE_ENTERPRISE.connectionString;
+    const TABLES = ["orders", "order_items", "customers", "products", "categories", "staging.flat_sales", "company_settings", "tenants"];
+
+    it("as A, every company table shows only A's rows, in both databases", async () => {
+      for (const [url, where] of [[sharedUrl(), "shared"], [enterpriseUrl(), "enterprise"]] as const) {
+        for (const table of TABLES) {
+          // No "where org_id = $1": the policy is all that stands in the way.
+          const rows = await inTenantTransaction(url, co.a.orgId, "read", (q) =>
+            q<{ org_id: string }>(`select distinct org_id from ${table}`));
+          expect(rows.map((r) => r.org_id).filter((o) => o !== co.a.orgId), `${where} ${table}`).toEqual([]);
+        }
+      }
+      // B's two orders are in the enterprise database, and A still sees none of them.
+      const counted = await inTenantTransaction(enterpriseUrl(), co.a.orgId, "read", (q) => q<{ n: number }>("select count(*)::int as n from orders"));
+      expect(counted[0]!.n).toBe(0);
+    }, 120_000);
+
+    it("as A, writes aimed at B's rows change nothing, and rows for B can't be added", async () => {
+      // company_settings is the one table the connector may UPDATE: an update
+      // with no WHERE on the company reaches A's own row at most, never B's.
+      const updated = await inTenantTransaction(enterpriseUrl(), co.a.orgId, "write", (q) =>
+        q<{ org_id: string }>("update company_settings set currency = currency returning org_id"));
+      expect(updated.filter((r) => r.org_id !== co.a.orgId)).toEqual([]);
+      // Orders can't be updated by the connector at all.
+      await expect(inTenantTransaction(enterpriseUrl(), co.a.orgId, "write", (q) => q("update orders set order_date = order_date")))
+        .rejects.toThrow(/permission denied/);
+      await expect(inTenantTransaction(enterpriseUrl(), co.a.orgId, "write", (q) =>
+        q("insert into orders (org_id, order_id, customer_id, order_date) values ($1, 'SO-9999', $2, '2026-06-03')", [co.b.orgId, BRAVO.customerId])))
+        .rejects.toThrow(/row-level security|violates/);
+      await expect(inTenantTransaction(enterpriseUrl(), co.a.orgId, "write", (q) =>
+        q("insert into company_settings (org_id, currency, fiscal_year_start_month, sales_threshold_cents, updated_by) values ($1, 'USD', 1, 1, 'x')", [co.b.orgId])))
+        .rejects.toThrow(/row-level security|violates/);
+      // Delete isn't granted at all.
+      await expect(inTenantTransaction(enterpriseUrl(), co.a.orgId, "write", (q) => q("delete from orders")))
+        .rejects.toThrow(/permission denied/);
+      expect(await bOrderCount()).toBe(2);
+    }, 60_000);
+
+    it("with no company set, the connector sees no rows at all", async () => {
+      const c = new pg.Client({ connectionString: enterpriseUrl() });
+      c.on("error", () => {});
+      await c.connect();
+      try {
+        const { rows } = await c.query<{ n: number }>("select count(*)::int as n from orders");
+        expect(rows[0]!.n).toBe(0);
+      } finally {
+        await c.end().catch(() => {});
+      }
+    });
+  });
+
+  describe("6. switching to a company A doesn't belong to", () => {
+    it("a token naming B is refused for A's user (403), and an edited token fails its signature (401)", async () => {
+      const forged = await resolveTenant({ sub: co.a.userId, [ORG_CLAIM]: co.b.orgId, azp: co.a.clientId }, "req", `${BASE}/mcp`);
+      expect((forged as Response).status).toBe(403);
+
+      // Change the company inside A's real token and keep its signature.
+      const [head, payload, signature] = co.a.accessToken.split(".");
+      const claims = JSON.parse(atob(payload!.replace(/-/g, "+").replace(/_/g, "/")));
+      const edited = btoa(JSON.stringify({ ...claims, [ORG_CLAIM]: co.b.orgId })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const { status, text } = await rpc(`${head}.${edited}.${signature}`, "tools/call", { name: "whoami", arguments: {} });
+      expect(status).toBe(401);
+      noLeak(text, "edited token");
+    });
+
+    it("the picker and Better Auth refuse to make B the session's company", async () => {
+      const signIn = await postJson("/api/auth/sign-in/email", { email: co.a.email, password: A_PASSWORD });
+      expect(signIn.status).toBe(200);
+      const active = await postJson("/api/auth/organization/set-active", { organizationId: co.b.orgId }, cookiesFrom(signIn));
+      expect(active.status).toBe(403);
+      // And reconnecting gives A's company again: no picker, nothing of B's.
+      const again = await connect(co.a.email, A_PASSWORD);
+      expect((await asUser(again.accessToken, () => callTool("whoami"))).structuredContent).toMatchObject({ orgId: co.a.orgId });
+    });
+
+    it("list_my_companies shows only A's company, and A's admin tools can't reach B's people", async () => {
+      const mine = await asA(() => callTool("list_my_companies"));
+      expect(mine.structuredContent).toMatchObject({ companies: [{ companyId: co.a.orgId, current: true }] });
+      noLeak(mine, "list_my_companies");
+
+      const removed = await asA(() => callTool("remove_member", { email: co.b.email }));
+      expect(removed.content[0]!.text).toMatch(/isn't a member of your company/);
+      const stillThere = await env.DB.prepare("select role from member where userId = ? and organizationId = ?").bind(co.b.userId, co.b.orgId).first();
+      expect(stillThere).toEqual({ role: "admin" });
+
+      // An invitation A makes is for A's company, never B's.
+      const email = uniqueEmail();
+      await asA(() => callTool("invite_member", { email }));
+      const invited = await env.DB.prepare("select organizationId from invitation where email = ?").bind(email).all();
+      expect(invited.results).toEqual([{ organizationId: co.a.orgId }]);
+    });
+  });
+
+  describe("7. access after removal", () => {
+    it("someone removed from B loses B on their very next call, and reconnecting can't bring it back", async () => {
+      // X joins B the real way: invited, email verified, accepted, then picks B.
+      const email = uniqueEmail();
+      const password = "correct-horse-leaver";
+      expect((await postJson("/api/auth/sign-up/email", { name: "Leaver", email, password })).status).toBe(200);
+      await env.DB.prepare("update user set emailVerified = 1 where email = ?").bind(email).run();
+      const invite = await asB(() => callTool("invite_member", { email }));
+      const id = new URL((invite.structuredContent as { invitation: { accept_url: string } }).invitation.accept_url).searchParams.get("id")!;
+      const session = await postJson("/api/auth/sign-in/email", { email, password });
+      expect((await postJson("/api/auth/organization/accept-invitation", { invitationId: id }, cookiesFrom(session))).status).toBe(200);
+      const x = await connect(email, password, co.b.orgId);
+      const before = await asUser(x.accessToken, () => callTool("list_orders"));
+      expect(JSON.stringify(before)).toContain(BRAVO.customer); // X really could see B's data
+
+      await asB(() => callTool("remove_member", { email }));
+
+      // The same, still-valid token: refused at the door, for every tool.
+      for (const tool of ["whoami", "list_orders", "get_company_settings", "list_my_companies"]) {
+        const { status, text } = await rpc(x.accessToken, "tools/call", { name: tool, arguments: {} });
+        expect(status, tool).toBe(403);
+        noLeak(text, `${tool} after removal`);
+      }
+      // Reconnecting gives X their own company, never B.
+      const after = await connect(email, password);
+      const who = await asUser(after.accessToken, () => callTool("whoami"));
+      expect((who.structuredContent as ToolResult["structuredContent"])!.orgId).not.toBe(co.b.orgId);
+      noLeak(await asUser(after.accessToken, () => callTool("list_orders")), "list_orders after reconnecting");
+    }, 60_000);
+  });
+});

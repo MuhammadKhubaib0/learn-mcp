@@ -1,0 +1,99 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// Each step deploys as its own Worker, so earlier steps stay live for grading.
+	"name": "learn-mcp-step-07",
+	"main": "src/index.ts",
+	// The day this step was created, in UTC (Wrangler rejects a date that is still
+	// in the future in UTC). No nodejs_compat flag: Node.js compatibility is on by
+	// default for dates from 2026-08-04.
+	"compatibility_date": "2026-12-06",
+	// The business database, Neon, reached ONLY through Hyperdrive (src/db.ts).
+	// Hyperdrive pools connections near Neon and lends one per transaction. Its
+	// origin is the step-07 branch's DIRECT string for the connector role
+	// stockroom_app (migration 0006), so the Worker itself holds no Neon
+	// password, and it was created with --caching-disabled: a cache keyed on the
+	// query text, not the company, could hand one company another's rows.
+	// The id is not a secret.
+	// Locally (wrangler dev and tests) there is no pool: the binding connects
+	// straight to the step-07-dev branch, using
+	// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .dev.vars
+	// (written by `npm run db:connector`), never a string in this file.
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			// "learn-mcp-step-07", made with:
+			//   wrangler hyperdrive create learn-mcp-step-07 --caching-disabled --connection-string=...
+			// `wrangler hyperdrive get <id>` shows "caching": { "disabled": true }.
+			"id": "3d6bcd8b6f8f4ee28a803723153ba218"
+		},
+		{
+			// The ENTERPRISE tier's own database: the Neon project
+			// learn-mcp-enterprise (its own compute, region and backups). Same
+			// connector role and migrations; its OWN Hyperdrive config and
+			// password. The router (src/router.ts) uses it only for companies
+			// whose tenants-catalog row names "HYPERDRIVE_ENTERPRISE". Locally it
+			// points at that project's dev branch through
+			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE
+			// (npm run db:connector:enterprise). A new enterprise customer is one
+			// more entry like this one plus a catalog row: no code change.
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "6a50089160ca4a6c8815cde9c94c24bf"
+		}
+	],
+	//
+	// The auth database, in Cloudflare D1 (SQLite). Better Auth keeps users,
+	// sessions, signing keys, registered apps (Claude, ChatGPT), companies and
+	// members here. D1 holds auth data ONLY; business data moves to Neon in step 05.
+	// Locally (dev and tests), Wrangler simulates it in .wrangler/, so test users
+	// never reach the real database. Deployed, it is the database
+	// "learn-mcp-step-07-auth", made with wrangler d1 create (NOT step 05's, so the
+	// steps never share users, apps or sign-in keys). The database id is not a
+	// secret.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "learn-mcp-step-07-auth",
+			"database_id": "83889f28-60d6-428f-834b-317865fa7074",
+			// Schema changes are numbered SQL files in this folder, applied in order
+			// with wrangler d1 migrations apply. D1 records which ones already ran.
+			"migrations_dir": "migrations"
+			// No "remote": true here on purpose: that would make wrangler dev read
+			// and write the REAL auth database while you develop.
+		}
+	],
+	// A CACHE of each company's settings (src/settings.ts), in front of Neon,
+	// which stays the source of truth. Keys are built only by tenantKey():
+	// "org:<orgId>:settings". Entries live 60 seconds and are deleted when an
+	// admin changes the settings. Its own namespace, never an earlier step's.
+	// Made with (from this folder):
+	//   npx.cmd wrangler kv namespace create learn-mcp-step-07-settings
+	// Locally (dev and tests) Wrangler simulates it in .wrangler/. The id is not
+	// a secret.
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS",
+			"id": "1e98449f2fb94e2ab8ef1ae8a56c86ce"
+		}
+	],
+	// Bundling fix. Better Auth's OAuth provider loads one of its own files with a
+	// dynamic import(), so esbuild (Wrangler's bundler) wraps Zod to start it
+	// lazily. The MCP SDK imports Zod as "zod/v4", a second path to the same code
+	// that esbuild doesn't start in time, and the deployed Worker crashed on load
+	// with "ZodLazy is not a constructor" (the tests, bundled by Vite, passed).
+	// In Zod 4, "zod/v4" and "zod" are the same API, so send both through "zod".
+	"alias": {
+		"zod/v4": "zod"
+	},
+	// Plain settings, not secrets. BETTER_AUTH_URL is this Worker's public origin:
+	// Better Auth builds its links, the token issuer and the /mcp resource from
+	// it. Locally, .dev.vars overrides it with http://localhost:8787.
+	// The secret BETTER_AUTH_SECRET is NOT here: it comes from .dev.vars locally
+	// and from `wrangler secret put BETTER_AUTH_SECRET` when deployed.
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-07.khubaibxheikh296.workers.dev"
+	},
+	// Keep Worker logs so we can debug a deployed server in the dashboard.
+	"observability": {
+		"enabled": true
+	}
+}
