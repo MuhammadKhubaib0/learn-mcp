@@ -1,0 +1,42 @@
+# Step 08: the retrieval question set, on every push and pull request that
+# touches the step. It uses the deterministic test embedder, so it needs no
+# network for the model, no Cloudflare login, no database and no secrets.
+# It fails the build if "found in top 3" or "abstained correctly" drops below
+# evals/baseline.json (book lesson 19.16).
+name: step-08 retrieval
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+
+# Read the code, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # runs the .ts scripts directly, as on our machines
+          cache: npm
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+      - run: npm ci
+      # Against the committed worker-configuration.d.ts. (npm run typecheck
+      # regenerates it with `wrangler types`, which reads .dev.vars, and CI has none.)
+      - name: Typecheck
+        run: npx tsc
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci
