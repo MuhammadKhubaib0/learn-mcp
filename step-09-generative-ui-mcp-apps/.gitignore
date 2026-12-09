@@ -1,0 +1,4 @@
+# Built widgets: rebuilt from widgets/ by `npm run build:widgets` before every
+# test, typecheck and deploy, so they are never committed.
+widgets/dist/
+src/widgets.generated.ts

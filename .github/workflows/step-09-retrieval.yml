@@ -1,0 +1,48 @@
+# Step 09: the retrieval question set, on every push and pull request that
+# touches the step. It uses the deterministic test embedder, so it needs no
+# network for the model, no Cloudflare login, no database and no secrets.
+# It fails the build if "found in top 3" or "abstained correctly" drops below
+# evals/baseline.json (book lesson 19.16).
+name: step-09 retrieval
+
+on:
+  push:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09-retrieval.yml"
+
+# Read the code, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: step-09-generative-ui-mcp-apps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # runs the .ts scripts directly, as on our machines
+          cache: npm
+          cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
+      - run: npm ci
+      # The widgets (React) are built into src/widgets.generated.ts, which is
+      # git-ignored, so CI builds them first. The build also fails if widget code
+      # uses innerHTML or another way to inject raw HTML, if a widget loads
+      # anything from another origin, or if one grows past its size budget.
+      - name: Build widgets
+        run: npm run build:widgets
+      # Against the committed worker-configuration.d.ts. (npm run typecheck
+      # regenerates it with `wrangler types`, which reads .dev.vars, and CI has none.)
+      - name: Typecheck
+        run: npx tsc && npx tsc -p widgets
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci
