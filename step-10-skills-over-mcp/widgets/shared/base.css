@@ -1,0 +1,97 @@
+/* Shared look for every widget. Colours and fonts come from the host's CSS
+   variables (set by useHostStyles); when a host doesn't send them, our own
+   fallbacks follow the HOST's theme through data-theme, which ext-apps sets on
+   <html> from the host context.
+   Not light-dark(): the CSS minifier rewrites it to follow the computer's
+   dark-mode setting instead, which gave pale text in a light chat on a
+   dark-mode PC. System fonts only: the sandbox can't load web fonts. */
+:root {
+  --sr-text: #1f2328;
+  --sr-muted: #59636e;
+  --sr-border: #d1d9e0;
+  --sr-surface: #f6f8fa;
+  --sr-danger: #b42318;
+  --sr-focus: #0969da;
+  color-scheme: light;
+  font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-text-primary, var(--sr-text));
+  background: var(--color-background-primary, transparent);
+}
+:root[data-theme="dark"] {
+  --sr-text: #e6e6e6;
+  --sr-muted: #a0a0a0;
+  --sr-border: #3a3a3a;
+  --sr-surface: #2a2a2a;
+  --sr-danger: #ff8a80;
+  --sr-focus: #4493f8;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  padding: 12px;
+}
+.muted {
+  color: var(--color-text-secondary, var(--sr-muted));
+}
+.card {
+  border: 1px solid var(--color-border-primary, var(--sr-border));
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.error {
+  color: var(--color-text-danger, var(--sr-danger));
+}
+/* Shared by every screen: numbers, IDs and buttons. */
+.num {
+  text-align: right;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.mono {
+  font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  font-size: 0.92em;
+}
+button {
+  font: inherit;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-primary, var(--sr-border));
+  background: var(--color-background-secondary, var(--sr-surface));
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--color-border-focus, var(--sr-focus));
+  outline-offset: 2px;
+}
+/* Tables: the orders table, the chart's table view and the order form. */
+.summary {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-primary, var(--sr-border));
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+  color: var(--color-text-secondary, var(--sr-muted));
+}

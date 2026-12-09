@@ -1,0 +1,51 @@
+# Step 10: build (widgets AND skills), typecheck and the retrieval question set,
+# on every push and pull request that touches the step. It uses the
+# deterministic test embedder, so it needs no network for the model, no
+# Cloudflare login, no database and no secrets. It fails the build if "found in
+# top 3" or "abstained correctly" drops below evals/baseline.json (book lesson
+# 19.16), or if a skill file is invalid.
+name: step-10 retrieval
+
+on:
+  push:
+    paths:
+      - "step-10-skills-over-mcp/**"
+      - ".github/workflows/step-10-retrieval.yml"
+  pull_request:
+    paths:
+      - "step-10-skills-over-mcp/**"
+      - ".github/workflows/step-10-retrieval.yml"
+
+# Read the code, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: step-10-skills-over-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # runs the .ts scripts directly, as on our machines
+          cache: npm
+          cache-dependency-path: step-10-skills-over-mcp/package-lock.json
+      - run: npm ci
+      # npm run build = build:widgets + build:skills. Both outputs
+      # (src/widgets.generated.ts, src/skills.generated.ts) are git-ignored, so
+      # CI must build them before the typecheck. build:skills also fails if a
+      # SKILL.md has bad frontmatter, a name that doesn't match its folder, or
+      # no semver metadata.version; build:widgets fails on raw HTML injection,
+      # another origin, or a widget past its size budget.
+      - name: Build widgets and skills
+        run: npm run build
+      # Against the committed worker-configuration.d.ts. (npm run typecheck
+      # regenerates it with `wrangler types`, which reads .dev.vars, and CI has none.)
+      - name: Typecheck
+        run: npx tsc && npx tsc -p widgets
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci

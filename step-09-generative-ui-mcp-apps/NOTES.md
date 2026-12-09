@@ -42,6 +42,8 @@ Before using them, I checked all four endpoints. Each had:
 
 I also checked the parents in the Neon console myself: both `step-09-dev` branches show `step-09` as their parent. In step 08 two branches came from the wrong parent; that didn't happen this time.
 
+**Later (2026-12-09):** while making room for step 10, I deleted the learn-mcp `step-09-dev` branch by mistake. No deployed URL uses it: the live server reaches only the graded `step-09` branches through Hyperdrive, so `/mcp` is unaffected. Only local test runs of this step used it; to run them again, I would make a new `step-09-dev` from `step-09` and set a new connector password with `npm run db:connector`.
+
 **CI:** `.github/workflows/step-09-retrieval.yml` is a copy of step 08's workflow, pointed at this folder. It adds a "Build widgets" step before the typecheck, and the typecheck covers both the server (`tsc`) and the widgets (`tsc -p widgets`).
 
 ## The first full test run, and what I changed

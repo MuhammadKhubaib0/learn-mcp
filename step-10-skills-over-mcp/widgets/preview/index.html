@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stockroom widget preview</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 16px; }
+      body.dark { background: #1e1e1e; color: #e6e6e6; }
+      .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+      iframe { width: 100%; height: 460px; border: 1px solid #8884; border-radius: 8px; }
+      #log { font: 12px ui-monospace, monospace; white-space: pre-wrap; opacity: 0.8; }
+      #flags { font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1 style="font-size: 1.1rem">Stockroom widget preview (local only, sample data)</h1>
+    <div class="bar">
+      <label>Fixture <select id="fixture"></select></label>
+      <label>Theme <select id="theme"><option>light</option><option>dark</option></select></label>
+      <span id="flags"></span>
+    </div>
+    <iframe id="frame" title="Widget" sandbox="allow-scripts"></iframe>
+    <h2 style="font-size: 1rem">Calls the widget made (what the host would send to /mcp)</h2>
+    <div id="log"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
