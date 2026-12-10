@@ -1,0 +1,58 @@
+# Step 11: build (widgets AND skills), typecheck, the retrieval question set,
+# and the Durable Object tests, on every push and pull request that touches
+# the step. Needs no Cloudflare login, no database and no secrets:
+# - the retrieval set uses the deterministic test embedder, and fails the build
+#   if "found in top 3" or "abstained correctly" drops below evals/baseline.json
+#   (book lesson 19.16);
+# - the UserState tests run in workerd (Miniflare) with SQLite-backed objects
+#   and no database. Without .dev.vars the Hyperdrive bindings get a
+#   placeholder that is never dialled (vitest.config.ts).
+name: step-11 checks
+
+on:
+  push:
+    paths:
+      - "step-11-durable-objects/**"
+      - ".github/workflows/step-11-checks.yml"
+  pull_request:
+    paths:
+      - "step-11-durable-objects/**"
+      - ".github/workflows/step-11-checks.yml"
+
+# Read the code, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-11-durable-objects
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # runs the .ts scripts directly, as on our machines
+          cache: npm
+          cache-dependency-path: step-11-durable-objects/package-lock.json
+      - run: npm ci
+      # npm run build = build:widgets + build:skills. Both outputs are
+      # git-ignored, so CI must build them before the typecheck and tests.
+      - name: Build widgets and skills
+        run: npm run build
+      # Against the committed worker-configuration.d.ts (it includes the
+      # USER_STATE binding). npm run typecheck would regenerate it with
+      # `wrangler types`, which reads .dev.vars, and CI has none.
+      - name: Typecheck
+        run: npx tsc && npx tsc -p widgets
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci
+      # Step 11: per-person objects (one per company and user), the owner
+      # guard, drafts, the rate limit with 21 truly simultaneous calls, and the
+      # clean-up alarm. Every /mcp test (rate-limit, drafts, cross-tenant)
+      # needs Neon, even to list tools, so they run on our machines before
+      # every deploy, not here.
+      - name: Durable Object tests (UserState, rate limit, alarm)
+        run: npx vitest run test/user-state.test.ts --silent=false
