@@ -10,7 +10,7 @@
 //    This is NOT the old McpAgent pattern (one object per MCP session, with the
 //    server inside it): the object is keyed by the verified company and user,
 //    holds application state only, and survives reconnects and other clients.
-// 2. The name comes ONLY from the verified token: userState(env, tenant) builds
+// 2. The name comes ONLY from the verified token: userState(tenant) builds
 //    it with tenantObjectName(tenant) -> "org:<orgId>:user:<userId>". It takes a
 //    TenantContext (made by src/tenant.ts from the token), never a string, so
 //    no tool input can choose an object. The same person in two companies gets
@@ -50,7 +50,7 @@
 //    came. After the final deleteAll there is no storage and no alarm: the
 //    object no longer exists in any way that costs anything, and the next
 //    request for the same name simply starts it again, empty.
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, exports } from "cloudflare:workers";
 import { type HasTenant, tenantObjectName } from "./tenant";
 
 /** Most lines a draft may hold: the same limit as create_order, so a draft can always be submitted. */
@@ -311,9 +311,11 @@ function ownerOf(tenant: HasTenant): DraftOwner {
  * (plan point 2). The only way tools reach the object. It takes the tenant
  * context, never a name, and passes the owner on every call for the guard.
  */
-export function userState(env: Pick<Env, "USER_STATE">, tenant: HasTenant) {
+export function userState(tenant: HasTenant) {
   const owner = ownerOf(tenant);
-  const stub = env.USER_STATE.getByName(tenantObjectName(tenant));
+  // ctx.exports (step 14, cf): this Worker's own UserState class, typed, with no
+  // binding in cloudflare.config.ts. The name is still ONLY tenantObjectName.
+  const stub = exports.UserState.getByName(tenantObjectName(tenant));
   return {
     getDraft: () => stub.getDraft(owner),
     addToDraft: (change: DraftChange) => stub.addToDraft(owner, change),

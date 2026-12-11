@@ -16,7 +16,7 @@
 //    cleared and empty storage is deleted (tables and alarm too); a recent
 //    draft is kept; a read stores nothing; the object works again afterwards.
 // Every test uses its own random IDs, so no two tests ever share an object.
-import { env } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { tenantObjectName } from "../src/tenant";
@@ -44,21 +44,21 @@ describe("UserState: one object per person per company (step 11)", () => {
     const inB = { orgId: id(), userId };
 
     // Different names give different object IDs.
-    const idA = env.USER_STATE.idFromName(tenantObjectName(inA));
-    const idB = env.USER_STATE.idFromName(tenantObjectName(inB));
+    const idA = exports.UserState.idFromName(tenantObjectName(inA));
+    const idB = exports.UserState.idFromName(tenantObjectName(inB));
     expect(tenantObjectName(inA)).toBe(`org:${inA.orgId}:user:${userId}`);
     expect(idA.equals(idB)).toBe(false);
 
     // A draft added in company A is not there in company B.
-    const added = await userState(env, inA).addToDraft({ customerId: "C001", items: [{ product_id: "P001", quantity: 2 }] });
+    const added = await userState(inA).addToDraft({ customerId: "C001", items: [{ product_id: "P001", quantity: 2 }] });
     expect(added.ok).toBe(true);
-    expect(await userState(env, inB).getDraft()).toBeNull();
-    expect((await userState(env, inA).getDraft())?.lines).toEqual([{ product_id: "P001", quantity: 2 }]);
+    expect(await userState(inB).getDraft()).toBeNull();
+    expect((await userState(inA).getDraft())?.lines).toEqual([{ product_id: "P001", quantity: 2 }]);
 
     // And B's own draft doesn't touch A's.
-    await userState(env, inB).addToDraft({ items: [{ product_id: "P002", quantity: 9 }] });
-    const a = await userState(env, inA).getDraft();
-    const b = await userState(env, inB).getDraft();
+    await userState(inB).addToDraft({ items: [{ product_id: "P002", quantity: 9 }] });
+    const a = await userState(inA).getDraft();
+    const b = await userState(inB).getDraft();
     expect(a?.lines).toEqual([{ product_id: "P001", quantity: 2 }]);
     expect(b?.lines).toEqual([{ product_id: "P002", quantity: 9 }]);
     expect(b?.customer_id).toBeNull();
@@ -66,7 +66,7 @@ describe("UserState: one object per person per company (step 11)", () => {
 
     // Each object recorded its own owner, and nothing else.
     for (const [who, objectId] of [[inA, idA], [inB, idB]] as const) {
-      const owners = await runInDurableObject(env.USER_STATE.get(objectId), (_instance: UserState, state) =>
+      const owners = await runInDurableObject(exports.UserState.get(objectId), (_instance: UserState, state) =>
         state.storage.sql.exec<{ org_id: string; user_id: string }>("select org_id, user_id from owner").toArray());
       expect(owners).toEqual([{ org_id: who.orgId, user_id: who.userId }]);
     }
@@ -74,7 +74,7 @@ describe("UserState: one object per person per company (step 11)", () => {
 
   it("refuses a call carrying another company or user than the object's name", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
+    const stub = exports.UserState.getByName(tenantObjectName(me));
     // Reached by my name, but the call says it is for someone else: refused,
     // and nothing is recorded or changed.
     expect(await refusal(stub.getDraft({ orgId: id(), userId: me.userId }))).toMatch(/owner check failed/);
@@ -84,8 +84,8 @@ describe("UserState: one object per person per company (step 11)", () => {
 
   it("refuses a different owner even if the name check can't run (an object reached by ID)", async () => {
     const me = { orgId: id(), userId: id() };
-    const objectId = env.USER_STATE.newUniqueId(); // no name: only the stored owner protects it
-    const stub = env.USER_STATE.get(objectId);
+    const objectId = exports.UserState.newUniqueId(); // no name: only the stored owner protects it
+    const stub = exports.UserState.get(objectId);
     await stub.addToDraft(me, { customerId: "C001" });
     expect(await refusal(stub.getDraft({ orgId: id(), userId: me.userId }))).toMatch(/different company or user/);
     expect((await stub.getDraft(me))?.customer_id).toBe("C001");
@@ -93,7 +93,7 @@ describe("UserState: one object per person per company (step 11)", () => {
 
   it("sets quantities, keeps line order, and refuses past the line limit without changing anything", async () => {
     const me = { orgId: id(), userId: id() };
-    const state = userState(env, me);
+    const state = userState(me);
     await state.addToDraft({ items: [{ product_id: "P003", quantity: 1 }, { product_id: "P001", quantity: 1 }] });
     const again = await state.addToDraft({ customerId: "C007", items: [{ product_id: "P003", quantity: 5 }, { product_id: "P002", quantity: 2 }] });
     expect(again.ok && again.draft.lines).toEqual([
@@ -111,7 +111,7 @@ describe("UserState: one object per person per company (step 11)", () => {
 
   it("clears by draft ID only the draft it names", async () => {
     const me = { orgId: id(), userId: id() };
-    const state = userState(env, me);
+    const state = userState(me);
     const first = await state.addToDraft({ customerId: "C001" });
     const firstId = first.ok ? first.draft.draft_id : "";
     expect(await state.clearDraft("some-other-draft-id")).toBe(false);
@@ -129,7 +129,7 @@ describe("UserState: one object per person per company (step 11)", () => {
 describe("UserState: the write rate limit (step 11, README prompt 5)", () => {
   it("21 truly simultaneous calls: exactly 20 get a slot and 1 is refused with a wait", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
+    const stub = exports.UserState.getByName(tenantObjectName(me));
     // All 21 RPC calls are sent before any answer comes back (Promise.all), so
     // they reach the object together; it takes them one at a time.
     const results = await Promise.all(Array.from({ length: WRITE_LIMIT + 1 }, () => stub.takeWriteSlot(me)));
@@ -146,7 +146,7 @@ describe("UserState: the write rate limit (step 11, README prompt 5)", () => {
 
   it("the window slides: the 21st call waits until the oldest is a minute old, and refusals aren't counted", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
+    const stub = exports.UserState.getByName(tenantObjectName(me));
     const t = 1_900_000_000_000;
     for (let i = 0; i < WRITE_LIMIT; i++) expect((await stub.takeWriteSlot(me, t + i * 1000)).ok).toBe(true); // 20 calls over 19 s
     expect(await stub.takeWriteSlot(me, t + 30_000)).toEqual({ ok: false, retryAfterSeconds: 30 });
@@ -162,11 +162,11 @@ describe("UserState: the write rate limit (step 11, README prompt 5)", () => {
 
   it("one person's limit is theirs alone: the same user in another company, and another user, are not limited", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
+    const stub = exports.UserState.getByName(tenantObjectName(me));
     await Promise.all(Array.from({ length: WRITE_LIMIT }, () => stub.takeWriteSlot(me)));
     expect((await stub.takeWriteSlot(me)).ok).toBe(false);
-    expect((await userState(env, { orgId: id(), userId: me.userId }).takeWriteSlot()).ok).toBe(true);
-    expect((await userState(env, { orgId: me.orgId, userId: id() }).takeWriteSlot()).ok).toBe(true);
+    expect((await userState({ orgId: id(), userId: me.userId }).takeWriteSlot()).ok).toBe(true);
+    expect((await userState({ orgId: me.orgId, userId: id() }).takeWriteSlot()).ok).toBe(true);
   });
 });
 
@@ -181,8 +181,8 @@ describe("UserState: the clean-up alarm (step 11, README prompt 6)", () => {
 
   it("a draft untouched for 24 hours is cleared by the alarm, and the empty object's storage is deleted", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
-    const made = await userState(env, me).addToDraft({ customerId: "C001", items: [{ product_id: "P001", quantity: 2 }] });
+    const stub = exports.UserState.getByName(tenantObjectName(me));
+    const made = await userState(me).addToDraft({ customerId: "C001", items: [{ product_id: "P001", quantity: 2 }] });
     const updated = Date.parse(made.ok ? made.draft.updated_at : "");
     // The alarm is set for 24 hours after the last change.
     expect((await storageOf(stub)).alarm).toBe(updated + DRAFT_TTL_MS);
@@ -197,15 +197,15 @@ describe("UserState: the clean-up alarm (step 11, README prompt 6)", () => {
     expect(await storageOf(stub)).toEqual({ tables: [], alarm: null }); // everything deleted, alarm included
 
     // The next request starts the object again, empty, and it works.
-    const again = await userState(env, me).addToDraft({ customerId: "C002" });
+    const again = await userState(me).addToDraft({ customerId: "C002" });
     expect(again.ok && again.draft.customer_id).toBe("C002");
     expect((await storageOf(stub)).tables).toEqual(["draft", "draft_lines", "owner", "write_calls"]);
   });
 
   it("a draft changed recently is kept, and the alarm is set again for 24 hours after that change", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
-    const made = await userState(env, me).addToDraft({ customerId: "C001" });
+    const stub = exports.UserState.getByName(tenantObjectName(me));
+    const made = await userState(me).addToDraft({ customerId: "C001" });
     const updated = Date.parse(made.ok ? made.draft.updated_at : "");
     expect(await runDurableObjectAlarm(stub)).toBe(true); // fired early, on purpose
     expect((await stub.getDraft(me))?.customer_id).toBe("C001");
@@ -214,7 +214,7 @@ describe("UserState: the clean-up alarm (step 11, README prompt 6)", () => {
 
   it("only rate-limit entries: the alarm deletes everything a minute after the last write call", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
+    const stub = exports.UserState.getByName(tenantObjectName(me));
     const now = Date.now();
     await stub.takeWriteSlot(me, now);
     expect((await storageOf(stub)).alarm).toBe(now + WRITE_WINDOW_MS);
@@ -227,8 +227,8 @@ describe("UserState: the clean-up alarm (step 11, README prompt 6)", () => {
 
   it("a read of an object that has nothing stores nothing (no tables, no alarm)", async () => {
     const me = { orgId: id(), userId: id() };
-    const stub = env.USER_STATE.getByName(tenantObjectName(me));
-    expect(await userState(env, me).getDraft()).toBeNull();
+    const stub = exports.UserState.getByName(tenantObjectName(me));
+    expect(await userState(me).getDraft()).toBeNull();
     expect(await storageOf(stub)).toEqual({ tables: [], alarm: null });
   });
 });

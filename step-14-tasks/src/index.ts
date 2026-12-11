@@ -67,7 +67,9 @@ const protectedMcp = requireMcpAuth(
   { resource: MCP_RESOURCE },
 );
 
-export default {
+// Annotated, not `satisfies`: cloudflare.config.ts imports this module to type
+// Env, so Env can't also be inferred from this object (a circular type).
+const worker: ExportedHandler<Env> = {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
 
@@ -99,4 +101,5 @@ export default {
   async queue(batch) {
     await consumeImports(batch);
   },
-} satisfies ExportedHandler<Env>;
+};
+export default worker;

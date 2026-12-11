@@ -48,7 +48,7 @@ const B_RULE = "Bravo Only saffron buyers get a rebate of 35% from the Bravo Onl
 // for doors that may answer with an error instead of a result.
 async function rpc(token: string, method: string, params: Record<string, unknown> = {}) {
   const name = typeof params.name === "string" ? params.name : typeof params.uri === "string" ? params.uri : undefined;
-  const response = await exports.default.fetch(new Request("http://localhost/mcp", {
+  const response = await exports.default!.fetch(new Request("http://localhost/mcp", {
     method: "POST",
     headers: {
       host: "localhost",
@@ -485,7 +485,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
       // B's object recorded B as its owner, and A's (once used) records A.
       await asA(() => callTool("add_to_draft", { customer_id: "C001" }));
       for (const who of [co.a, co.b]) {
-        const owners = await runInDurableObject(env.USER_STATE.getByName(tenantObjectName(who)), (_i: UserState, state) =>
+        const owners = await runInDurableObject(exports.UserState.getByName(tenantObjectName(who)), (_i: UserState, state) =>
           state.storage.sql.exec<{ org_id: string; user_id: string }>("select org_id, user_id from owner").toArray());
         expect(owners).toEqual([{ org_id: who.orgId, user_id: who.userId }]);
       }

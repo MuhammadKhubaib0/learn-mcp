@@ -15,7 +15,7 @@
 //    same order: no second order.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LIVE_RETRY } from "./live-retry";
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { asUser, callTool } from "./mcp-client";
 import { type Connected, connect, signUpAndConnect } from "./oauth";
@@ -155,7 +155,7 @@ describe.skipIf(!live)("draft orders through /mcp (live, step-14-dev)", { timeou
       "select idempotency_key from orders where org_id = $1 and order_id = $2", [a.orgId, order.order_id]) as [{ idempotency_key: string }];
 
     // Put the same draft back, as if clearing it had failed after the order was saved.
-    const stub = env.USER_STATE.getByName(tenantObjectName({ orgId: a.orgId, userId: a.userId }));
+    const stub = exports.UserState.getByName(tenantObjectName({ orgId: a.orgId, userId: a.userId }));
     await runInDurableObject(stub, (_instance: UserState, state) => {
       const now = Date.now();
       state.storage.sql.exec("insert into draft (only, draft_id, customer_id, created_at, updated_at) values (1, ?, 'C002', ?, ?)", draftId, now, now);

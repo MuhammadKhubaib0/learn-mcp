@@ -12,7 +12,7 @@ export const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 
 // Same-origin browser requests carry Origin; Better Auth checks it on POSTs.
 export const call = (path: string, init: RequestInit = {}) =>
-  exports.default.fetch(new Request(BASE + path, {
+  exports.default!.fetch(new Request(BASE + path, {
     redirect: "manual",
     ...init,
     headers: { origin: BASE, ...(init.headers as Record<string, string>) },

@@ -169,7 +169,7 @@ describe("remove_member", { retry: LIVE_RETRY }, () => {
     const removed = await asUser(admin.accessToken, () => callTool("remove_member", { email: member.email }));
     expect(removed.structuredContent).toMatchObject({ removed: { email: member.email, role: "member" } });
 
-    const after = await exports.default.fetch("http://localhost/mcp", {
+    const after = await exports.default!.fetch("http://localhost/mcp", {
       method: "POST",
       headers: {
         authorization: `Bearer ${member.accessToken}`, host: "localhost", "content-type": "application/json",

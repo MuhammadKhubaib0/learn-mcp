@@ -13,7 +13,7 @@ import { BASE, signUpAndConnect } from "./oauth";
 
 // A raw tools/list to /mcp with whatever Authorization header a test wants.
 function rawMcp(authorization?: string) {
-  return exports.default.fetch(new Request("http://localhost/mcp", {
+  return exports.default!.fetch(new Request("http://localhost/mcp", {
     method: "POST",
     headers: {
       host: "localhost",
@@ -101,7 +101,7 @@ describe("identity inside tool handlers", () => {
 
 describe("other paths", () => {
   it("lets CORS preflights through without a token", async () => {
-    const response = await exports.default.fetch(new Request("http://localhost/mcp", {
+    const response = await exports.default!.fetch(new Request("http://localhost/mcp", {
       method: "OPTIONS",
       headers: { host: "localhost", origin: "http://localhost:8787", "access-control-request-method": "POST" },
     }));
@@ -109,6 +109,6 @@ describe("other paths", () => {
   });
 
   it("answers 404 for unknown paths", async () => {
-    expect((await exports.default.fetch(new Request("http://localhost/nope"))).status).toBe(404);
+    expect((await exports.default!.fetch(new Request("http://localhost/nope"))).status).toBe(404);
   });
 });

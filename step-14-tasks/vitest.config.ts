@@ -26,6 +26,21 @@ const devVars = (() => {
 process.env[HYPERDRIVE_LOCAL] ||= devVars[HYPERDRIVE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
 process.env[HYPERDRIVE_ENTERPRISE_LOCAL] ||= devVars[HYPERDRIVE_ENTERPRISE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
 
+// The local-only database strings the live tests read from env. Wrangler's
+// test pool loaded all of .dev.vars into env; with cf (config: true) only the
+// keys cloudflare.config.ts declares are there, so pass just these four (and
+// never the real BETTER_AUTH_SECRET). Missing ones stay missing, so the live
+// tests skip on a machine (or CI) without .dev.vars, as before.
+const LOCAL_DB_KEYS = [
+  "MIGRATION_DATABASE_URL",
+  "ENTERPRISE_MIGRATION_DATABASE_URL",
+  HYPERDRIVE_LOCAL,
+  HYPERDRIVE_ENTERPRISE_LOCAL,
+] as const;
+const localDbBindings = Object.fromEntries(
+  LOCAL_DB_KEYS.filter((k) => /^postgres(ql)?:\/\//.test(devVars[k] ?? "")).map((k) => [k, devVars[k]!]),
+);
+
 // Read the D1 migration files here, in Node.js (the tests run in workerd, which
 // can't read your disk). test/apply-migrations.ts then applies them to the
 // tests' own throwaway D1 before any test runs.
@@ -34,14 +49,14 @@ const migrations = await readD1Migrations("./migrations");
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      // Reuse the Worker's own config: same entry point and settings.
-      wrangler: { configPath: "./wrangler.jsonc" },
+      // Reuse the Worker's own cloudflare.config.ts: same entry point and settings.
+      config: true,
       // No remote bindings in tests. The AI binding would otherwise reach
       // Cloudflare (it has no local version), needing a login and the network
       // and spending the free allowance. Tests embed with EMBEDDINGS="test".
       remoteBindings: false,
       // The workerd binary bundled with this plugin version supports dates only up
-      // to 2026-11-24, a few days before wrangler.jsonc's date. Tests run on that
+      // to 2026-11-24, a few days before cloudflare.config.ts's date. Tests run on that
       // date; still past 2026-08-04, so Node.js compatibility stays on as in
       // production. Remove this line once the plugin's runtime catches up.
       miniflare: {
@@ -49,6 +64,7 @@ export default defineConfig({
         // Test-only values, so tests never depend on your .dev.vars or touch
         // the real secret. The URL matches what the tests send requests to.
         bindings: {
+          ...localDbBindings,
           TEST_MIGRATIONS: migrations,
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-real-0123456789",
           BETTER_AUTH_URL: "http://localhost:8787",

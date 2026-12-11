@@ -54,7 +54,7 @@ async function joinAsMember(company: Connected, name: string): Promise<Connected
 
 // A raw tools/call, for refusals that happen before any tool runs (401/403).
 function rawToolCall(token: string, name: string, args: Record<string, unknown> = {}) {
-  return exports.default.fetch(new Request("http://localhost/mcp", {
+  return exports.default!.fetch(new Request("http://localhost/mcp", {
     method: "POST",
     headers: {
       host: "localhost",

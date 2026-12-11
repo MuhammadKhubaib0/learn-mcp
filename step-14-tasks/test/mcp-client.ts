@@ -22,7 +22,7 @@ const BASE_HEADERS = {
 // Anything that answers a Request: the real Worker by default, or a test's own
 // handler (test/bad-tool.test.ts uses one for a throwaway server).
 export type Fetch = (request: Request) => Promise<Response>;
-const workerFetch: Fetch = (request) => exports.default.fetch(request);
+const workerFetch: Fetch = (request) => exports.default!.fetch(request);
 
 // The token to send: the one a test chose with asUser(), or the default user's.
 let currentToken: string | undefined;

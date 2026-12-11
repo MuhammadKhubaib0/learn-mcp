@@ -151,7 +151,7 @@ export function withTenant<A, R extends { isError?: boolean; content: Array<{ ty
       // The rate limit comes first, before any database work, in the caller's
       // own UserState (named from the token, like the draft).
       if (WRITE_TOOLS.has(tool)) {
-        const slot = await userState(env, tenant).takeWriteSlot();
+        const slot = await userState(tenant).takeWriteSlot();
         if (!slot.ok) {
           outcome = "limited";
           return rateLimitError(slot.retryAfterSeconds);
@@ -1272,7 +1272,7 @@ export function createServer(): McpServer {
 
   // 16. Draft orders (step 11): an order built over several messages. The
   // draft lives in the person's UserState Durable Object, reached ONLY through
-  // userState(env, tenant): named "org:<orgId>:user:<userId>" from the verified
+  // userState(tenant): named "org:<orgId>:user:<userId>" from the verified
   // token, never from input. It holds IDs and quantities; names and prices come
   // from Neon (src/drafts.ts), and submit_draft creates the order with
   // create_order's own code, so every create_order rule still applies.
@@ -1353,7 +1353,7 @@ export function createServer(): McpServer {
       const checked = await fromDatabase("add_to_draft", tenant, "read", (query, t) =>
         checkDraftIds(query, t.orgId, customer_id, (items ?? []).map((i) => i.product_id)));
       if (!checked.ok) return checked.error;
-      const changed = await userState(env, tenant).addToDraft({ customerId: customer_id, items });
+      const changed = await userState(tenant).addToDraft({ customerId: customer_id, items });
       if (!changed.ok) return toolError(changed.message);
       const priced = await fromDatabase("add_to_draft", tenant, "read", (query, t) => priceDraft(query, t.orgId, changed.draft));
       if (!priced.ok) return priced.error;
@@ -1372,7 +1372,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     withTenant("view_draft", async (_args, tenant) => {
-      const draft = await userState(env, tenant).getDraft();
+      const draft = await userState(tenant).getDraft();
       if (!draft) return { structuredContent: { draft: null }, content: [{ type: "text" as const, text: "You have no draft order. Start one with add_to_draft." }] };
       const priced = await fromDatabase("view_draft", tenant, "read", (query, t) => priceDraft(query, t.orgId, draft));
       if (!priced.ok) return priced.error;
@@ -1391,7 +1391,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     withTenant("clear_draft", async (_args, tenant) => {
-      const cleared = await userState(env, tenant).clearDraft();
+      const cleared = await userState(tenant).clearDraft();
       return { structuredContent: { cleared }, content: [{ type: "text" as const, text: cleared ? "Your draft order was deleted." : "You had no draft order, so nothing changed." }] };
     }),
   );
@@ -1421,7 +1421,7 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     withTenant("submit_draft", async (_args, tenant) => {
-      const state = userState(env, tenant);
+      const state = userState(tenant);
       const draft = await state.getDraft();
       if (!draft || draft.lines.length === 0) return toolError("Your draft has no products yet, so there is nothing to submit. Add some with add_to_draft.");
       if (!draft.customer_id) return toolError("Your draft has no customer yet. Set one with add_to_draft (customer_id), then submit again.");

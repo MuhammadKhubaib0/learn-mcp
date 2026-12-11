@@ -9,13 +9,13 @@
     "build": "npm run build:widgets && npm run build:skills",
     "dev:widgets": "npm run build:widgets && vite widgets --open /preview/",
     "predev": "npm run build",
-    "dev": "node --env-file-if-exists=.dev.vars node_modules/wrangler/bin/wrangler.js dev",
+    "dev": "cf dev",
     "predeploy": "npm run build",
-    "deploy": "wrangler deploy",
+    "deploy": "cf deploy",
     "pretest": "npm run build",
     "test": "vitest run",
-    "typecheck": "npm run build && wrangler types && tsc && tsc -p widgets",
-    "auth:migrate:local": "wrangler d1 migrations apply learn-mcp-step-14-auth --local",
+    "typecheck": "npm run build && cf workers types && tsc && tsc -p widgets",
+    "auth:migrate:local": "cf d1 migrations apply 27b978aa-988a-4546-afae-1df06bb34bac --local --dir migrations",
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
     "db:status": "node --env-file=.dev.vars scripts/migrate.ts --status",
     "db:migrate:step-14": "node --env-file=.dev.vars.step-14 scripts/migrate.ts",
@@ -39,7 +39,8 @@
     "embed:enterprise": "node --env-file=.dev.vars --env-file-if-exists=.dev.vars.ai scripts/embed.ts --from ENTERPRISE_MIGRATION_DATABASE_URL",
     "embed:enterprise:step-14": "node --env-file=.dev.vars.step-14 --env-file-if-exists=.dev.vars.ai scripts/embed.ts --from ENTERPRISE_MIGRATION_DATABASE_URL",
     "eval:retrieval": "node --env-file-if-exists=.dev.vars.ai scripts/eval-retrieval.ts",
-    "eval:retrieval:ci": "node scripts/eval-retrieval.ts --embedder test --check-baseline"
+    "eval:retrieval:ci": "node scripts/eval-retrieval.ts --embedder test --check-baseline",
+    "auth:migrate:remote": "cf d1 migrations apply 27b978aa-988a-4546-afae-1df06bb34bac --dir migrations"
   },
   "dependencies": {
     "@better-auth/core": "1.7.29",
@@ -58,6 +59,7 @@
   },
   "devDependencies": {
     "@babel/core": "8.1.4",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/vitest-plugin": "1.10.3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
@@ -65,10 +67,10 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "auth": "1.7.29",
+    "cf": "1.1.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vite-plugin-singlefile": "2.3.4",
-    "vitest": "5.1.0",
-    "wrangler": "4.171.0"
+    "vitest": "5.1.0"
   }
 }

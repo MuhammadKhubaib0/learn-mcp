@@ -76,7 +76,7 @@ describe("bulk import: the CSV and the message (offline)", () => {
       { id: "m2", timestamp: Date.now(), attempts: 1, body: { envelope: { orgId: "a", userId: "b", requestId: "c" }, importId: crypto.randomUUID(), batch: 1, rows: [{ row: 1, cells: [] }], orgId: "other" } },
     ]);
     const ctx = createExecutionContext();
-    await worker.queue(batch as MessageBatch<unknown>);
+    await worker.queue!(batch as MessageBatch<unknown>, env, ctx);
     const result = await getQueueResult(batch, ctx);
     expect(result.explicitAcks.sort()).toEqual(["m1", "m2"]);
     expect(result.retryMessages).toEqual([]);
@@ -206,7 +206,7 @@ describe.skipIf(!live)("bulk import through the queue (live, step-14-dev)", { ti
     await handleImportMessage(q.sent[0]!.body);
     const batch = createMessageBatch(IMPORTS_DLQ, [{ id: "d1", timestamp: Date.now(), attempts: 1, body: q.sent[1]!.body }]);
     const ctx = createExecutionContext();
-    await worker.queue(batch as MessageBatch<unknown>);
+    await worker.queue!(batch as MessageBatch<unknown>, env, ctx);
     expect((await getQueueResult(batch, ctx)).explicitAcks).toEqual(["d1"]);
 
     expect(await importRow(a.orgId, started.import_id)).toEqual({ status: "done", refused_reason: null });
