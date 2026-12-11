@@ -1,0 +1,98 @@
+/* The sales chart. One series, one blue (a light and a dark step, each checked
+   against its own surface); "everything else" is neutral grey. Text stays in
+   the host's text colours, never the bar colour. */
+:root {
+  --sr-bar: #257de0;
+  --sr-bar-rest: #8a8a8a;
+  --sr-track: transparent;
+}
+:root[data-theme="dark"] {
+  --sr-bar: #338ced;
+  --sr-bar-rest: #6b6b6b;
+}
+.title {
+  font-size: 1.05em;
+  margin: 0;
+}
+.period {
+  margin: 2px 0 10px;
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+}
+.tiles dt {
+  color: var(--color-text-secondary, var(--sr-muted));
+  font-size: 0.9em;
+}
+.tiles dd {
+  margin: 0;
+  font-size: 1.25em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(80px, 34%) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 4px;
+}
+.bar:hover,
+.bar:focus-visible {
+  background: var(--color-background-secondary, var(--sr-surface));
+  outline: none;
+}
+.bar:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-border-focus, var(--sr-focus));
+}
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.track {
+  display: block;
+  height: 16px;
+}
+/* Grows from the baseline on the left: square there, 4px rounded at the end. */
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--sr-bar);
+  border-radius: 0 4px 4px 0;
+}
+.rest .fill {
+  background: var(--sr-bar-rest);
+}
+.rest .label {
+  font-style: italic;
+}
+.value {
+  font-variant-numeric: tabular-nums;
+}
+.hover {
+  min-height: 1.45em;
+  margin: 8px 0 0;
+}
+.actions {
+  margin: 8px 0 0;
+  text-align: right;
+}
+/* Windows high contrast: bars keep a visible edge. */
+@media (forced-colors: active) {
+  .fill {
+    background: CanvasText;
+  }
+  .rest .fill {
+    background: GrayText;
+  }
+}

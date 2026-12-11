@@ -1,0 +1,53 @@
+# Local settings for `npm run dev` and the tests. Copy this file to .dev.vars
+# (never committed) and fill in real values there.
+
+# Signs sessions and protects the token-signing keys. At least 32 random
+# characters. Make one with:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Deployed, set it with: npx.cmd wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-me-with-32-plus-random-characters
+
+# Locally the Worker runs here; this overrides the deployed URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon Postgres, the business database (D1 above stays for sign-in only).
+#
+# The OWNER role on your dev branch (step-12-dev), DIRECT string (no -pooler):
+# Neon console -> Connect -> branch step-12-dev, database neondb, role
+# neondb_owner, Connection pooling OFF. Only your own scripts use it
+# (npm run db:migrate, db:seed, db:connector) and the tests, to set up and
+# clean up test data. The Worker never connects as the owner.
+MIGRATION_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-example-123456.REGION.aws.neon.tech/neondb?sslmode=verify-full
+
+# The CONNECTOR role (stockroom_app) on the same branch, for the Worker's
+# HYPERDRIVE binding while developing: wrangler dev and the tests connect
+# straight to the database with it. Don't type it: `npm run db:connector` sets a
+# new random password for the role and writes this line for you.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@ep-example-123456.REGION.aws.neon.tech/neondb?sslmode=verify-full
+
+# For the graded branch (step-12), make a second file, .dev.vars.step-12, with
+# MIGRATION_DATABASE_URL (the owner's DIRECT string on step-12). Then
+# `npm run db:migrate:step-12` and `npm run db:connector:step-12` read it; the
+# second one adds CONNECTOR_DATABASE_URL, the origin for the Hyperdrive config.
+# It is git-ignored like this file's real copy.
+
+# The ENTERPRISE tier: a dedicated company's own Neon project (learn-mcp-enterprise).
+# Its step-12-dev branch here; its step-12 branch (graded) in .dev.vars.step-12, under the
+# same name. Owner role, DIRECT string, sslmode=verify-full. Every
+# *MIGRATION_DATABASE_URL is migrated by `npm run db:migrate:all`.
+ENTERPRISE_MIGRATION_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-example-654321.REGION.aws.neon.tech/neondb?sslmode=verify-full
+# Written by `npm run db:connector:enterprise` (the connector on that branch).
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://stockroom_app:PASSWORD@ep-example-654321.REGION.aws.neon.tech/neondb?sslmode=verify-full
+# In .dev.vars.step-12, `npm run db:connector:enterprise:step-12` writes
+# ENTERPRISE_CONNECTOR_DATABASE_URL instead: the origin for the enterprise
+# Hyperdrive config.
+
+# WORKERS AI over REST, for the Node scripts only (npm run embed*, npm run
+# eval:retrieval with bge-m3). Put these two lines in a separate git-ignored file,
+# .dev.vars.ai, NOT in .dev.vars: wrangler dev loads .dev.vars into the Worker,
+# and the Worker doesn't need the token (it uses the AI binding).
+# Token: Cloudflare dashboard -> My Profile -> API Tokens -> create one with the
+# "Workers AI: Read" permission only. Account ID: 32 hex characters, from the
+# dashboard's account overview.
+WORKERS_AI_API_TOKEN=replace-me-with-a-workers-ai-read-token
+WORKERS_AI_ACCOUNT_ID=0123456789abcdef0123456789abcdef
