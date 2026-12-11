@@ -1,0 +1,16 @@
+{
+  "test-hash-v1": {
+    "found_in_top3": 2,
+    "answerable": 10,
+    "abstained_correctly": 4,
+    "off_topic": 4,
+    "threshold": 0.3
+  },
+  "@cf/baai/bge-m3": {
+    "found_in_top3": 10,
+    "answerable": 10,
+    "abstained_correctly": 4,
+    "off_topic": 4,
+    "threshold": 0.55
+  }
+}

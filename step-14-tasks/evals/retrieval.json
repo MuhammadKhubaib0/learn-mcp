@@ -1,0 +1,119 @@
+{
+  "about": "Step 08 retrieval question set. Seven questions per company (five the policies answer, two they don't; the second off-topic one, Bitcoin, came from a live test where it wrongly returned a credit-terms rule), written in a sales rep's own words, not the policy's. 'expect' is the document (file name in policies/<set>/) and line that must be in the top three, or \"abstain\". Run: npm run eval:retrieval (bge-m3) or npm run eval:retrieval:ci (test embedder, checked against evals/baseline.json).",
+  "questions": [
+    {
+      "id": "standard-1",
+      "policies": "standard",
+      "question": "This shop is buying from us for the first time. What's the most I can knock off their order?",
+      "expect": {
+        "document": "discounts",
+        "line": 4
+      }
+    },
+    {
+      "id": "standard-2",
+      "policies": "standard",
+      "question": "A customer opened a bag of rice and now wants to send it back. Can they?",
+      "expect": {
+        "document": "returns",
+        "line": 5
+      }
+    },
+    {
+      "id": "standard-3",
+      "policies": "standard",
+      "question": "How many days does an approved customer get to pay an invoice?",
+      "expect": {
+        "document": "credit-terms",
+        "line": 5
+      }
+    },
+    {
+      "id": "standard-4",
+      "policies": "standard",
+      "question": "The cartons arrived broken. How soon does the customer have to tell us?",
+      "expect": {
+        "document": "returns",
+        "line": 6
+      }
+    },
+    {
+      "id": "standard-5",
+      "policies": "standard",
+      "question": "Can I sell saffron cheaper than the list price?",
+      "expect": {
+        "document": "discounts",
+        "line": 8
+      }
+    },
+    {
+      "id": "standard-6",
+      "policies": "standard",
+      "question": "What's the weather going to be like in Lahore tomorrow?",
+      "expect": "abstain"
+    },
+    {
+      "id": "standard-7",
+      "policies": "standard",
+      "question": "Can a customer pay us in Bitcoin?",
+      "expect": "abstain"
+    },
+    {
+      "id": "premium-1",
+      "policies": "premium",
+      "question": "This shop is buying from us for the first time. What's the most I can knock off their order?",
+      "expect": {
+        "document": "discounts",
+        "line": 4
+      }
+    },
+    {
+      "id": "premium-2",
+      "policies": "premium",
+      "question": "Who has to sign off if I want to give a customer 20% off?",
+      "expect": {
+        "document": "discounts",
+        "line": 6
+      }
+    },
+    {
+      "id": "premium-3",
+      "policies": "premium",
+      "question": "One of our big accounts has stock that isn't selling. Can they send it back to us?",
+      "expect": {
+        "document": "returns",
+        "line": 5
+      }
+    },
+    {
+      "id": "premium-4",
+      "policies": "premium",
+      "question": "What happens to an account that hasn't paid us for two and a half months?",
+      "expect": {
+        "document": "credit-terms",
+        "line": 7
+      }
+    },
+    {
+      "id": "premium-5",
+      "policies": "premium",
+      "question": "Do customers get anything back for settling their invoice quickly?",
+      "expect": {
+        "document": "credit-terms",
+        "line": 8
+      }
+    },
+    {
+      "id": "premium-6",
+      "policies": "premium",
+      "question": "How do I reset my email password?",
+      "expect": "abstain"
+    },
+    {
+      "id": "premium-7",
+      "policies": "premium",
+      "question": "Can a customer pay us in Bitcoin?",
+      "expect": "abstain"
+    }
+  ]
+}
