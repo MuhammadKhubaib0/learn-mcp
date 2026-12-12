@@ -29,6 +29,9 @@
 //    row in the caller's company first (row-level security), so another
 //    company's report ID gets the same "not found" as a made-up one.
 // 8. Logs carry IDs and counts only, never sales figures.
+// 9. Step 14: a report covers a PERIOD of whole months (from_month..to_month,
+//    at most 24), not just a year, and is also exposed as an MCP task
+//    (src/tasks.ts). start_sales_report's year is the period January..December.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig } from "cloudflare:workers";
 import { z } from "zod";
 import { inTenantTransaction, type Query } from "./db";
@@ -38,22 +41,52 @@ import { type TenantContext, TenantEnvelopeSchema, envelopeFor, reloadTenant } f
 
 export const REPORT_WORKFLOW = "learn-mcp-step-14-sales-report";
 export const APPROVAL_EVENT = "report-approval";
+export const CONFIRM_EVENT = "report-confirmation";
+/** A report over more than this many months asks the starter to confirm before it reads anything (step 14). */
+export const CONFIRM_ABOVE_MONTHS = 12;
 export const APPROVAL_WAIT = "3 days";
 export const PAGE_SIZE = 200; // orders per read step
-export const MAX_PAGES = 50; // 10,000 orders a year; far under the 1,024-step free limit
+export const MAX_PAGES = 50; // 10,000 orders a report; far under the 1,024-step free limit
+export const MAX_PERIOD_MONTHS = 24;
 export const TOP_N = 5;
 
 /** Retries for steps that talk to the databases: a short outage is retried, a long one fails the run. */
 const DB_STEP: WorkflowStepConfig = { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" }, timeout: "1 minute" };
 
-export const REPORT_STATUSES = ["running", "awaiting_approval", "published", "refused", "expired", "failed"] as const;
+export const REPORT_STATUSES = [
+  "running", "awaiting_confirmation", "awaiting_approval", "published", "refused", "expired", "failed", "cancelled",
+] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
+/** Statuses a report can still move on from (the "open" ones in migration 0016's unique index). */
+export const OPEN_STATUSES: readonly ReportStatus[] = ["running", "awaiting_confirmation", "awaiting_approval"];
+const OPEN_SQL = "('running', 'awaiting_confirmation', 'awaiting_approval')";
+
+// ---- The period: whole months, "YYYY-MM" ------------------------------------------
+
+export const MonthSchema = z.string().regex(/^(20\d\d|2100)-(0[1-9]|1[0-2])$/, { error: "Use a month written as YYYY-MM, for example 2026-03." });
+export interface Period { from: string; to: string } // "YYYY-MM", both included
+
+const monthIndex = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1;
+const monthOf = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+/** How many months the period covers, both ends included. */
+export const periodMonths = (p: Period) => monthIndex(p.to) - monthIndex(p.from) + 1;
+/** Every month of the period, in order. */
+export const monthsOf = (p: Period) => Array.from({ length: periodMonths(p) }, (_, i) => monthOf(monthIndex(p.from) + i));
+/** Step 13's year as a period: January to December. */
+export const periodOfYear = (year: number): Period => ({ from: `${year}-01`, to: `${year}-12` });
+/** The year a report is filed under: the period's last year (migration 0016). */
+export const yearOf = (p: Period) => Number(p.to.slice(0, 4));
+/** "2026-03" -> "2026-03-01", the date the database stores. */
+const firstDay = (m: string) => `${m}-01`;
+/** "Jan 2026 to Dec 2026", for text the model reads. */
+export const periodLabel = (p: Period) => p.from === p.to ? p.from : `${p.from} to ${p.to}`;
 
 export const ReportParamsSchema = z.strictObject({
   envelope: TenantEnvelopeSchema,
   reportId: z.uuid(),
-  year: z.int().min(2000).max(2100),
-});
+  from: MonthSchema,
+  to: MonthSchema,
+}).refine((p) => periodMonths(p) >= 1 && periodMonths(p) <= MAX_PERIOD_MONTHS, { error: "Bad report period." });
 export type ReportParams = z.infer<typeof ReportParamsSchema>;
 
 export const REFUSED = {
@@ -61,9 +94,11 @@ export const REFUSED = {
   starterGoneAtPublish: "The person who started this report is no longer a member of the company, so it was not published.",
   approverNotAdmin: "The person who approved this report is no longer an admin of the company, so it was not published.",
   expired: "Nobody approved this report within 3 days, so it was not published.",
+  notConfirmed: "Nobody confirmed this report's size within 3 days, so it was not built.",
+  starterGoneAtConfirm: "The person who started this report is no longer a member of the company, so it was cancelled before it was built.",
 } as const;
 
-// ---- Adding up a year of orders ----------------------------------------------
+// ---- Adding up a period of orders ----------------------------------------------
 
 /** What one read step saves: that page's totals (never the raw rows), and where the next page starts. */
 export interface PartialTotals {
@@ -76,7 +111,9 @@ export interface PartialTotals {
 }
 
 export interface ReportSummary {
-  year: number;
+  year: number; // the period's last year
+  from_month: string;
+  to_month: string;
   orders: number;
   total_cents: number;
   by_month: Array<{ month: string; orders: number; total_cents: number }>;
@@ -91,7 +128,7 @@ const emptyPartial = (): PartialTotals => ({ orders: 0, total_cents: 0, months: 
  * report in any order, so re-running the step changes nothing. Ties are broken
  * by ID, so the top-5 lists never depend on the order the pages arrive in.
  */
-export function mergeTotals(year: number, pages: PartialTotals[]): ReportSummary {
+export function mergeTotals(period: Period, pages: PartialTotals[]): ReportSummary {
   const all = emptyPartial();
   for (const p of pages) {
     all.orders += p.orders;
@@ -112,14 +149,13 @@ export function mergeTotals(year: number, pages: PartialTotals[]): ReportSummary
   const byTotal = <T extends { total_cents: number }>(a: [string, T], b: [string, T]) =>
     b[1].total_cents - a[1].total_cents || a[0].localeCompare(b[0]);
   return {
-    year,
+    year: yearOf(period),
+    from_month: period.from,
+    to_month: period.to,
     orders: all.orders,
     total_cents: all.total_cents,
-    // All 12 months, a zero where nothing was sold, so a chart has no gaps.
-    by_month: Array.from({ length: 12 }, (_, i) => {
-      const month = `${year}-${String(i + 1).padStart(2, "0")}`;
-      return { month, ...(all.months[month] ?? { orders: 0, total_cents: 0 }) };
-    }),
+    // Every month of the period, a zero where nothing was sold, so a chart has no gaps.
+    by_month: monthsOf(period).map((month) => ({ month, ...(all.months[month] ?? { orders: 0, total_cents: 0 }) })),
     top_products: Object.entries(all.products).sort(byTotal).slice(0, TOP_N)
       .map(([product_id, v]) => ({ product_id, ...v })),
     top_customers: Object.entries(all.customers).sort(byTotal).slice(0, TOP_N)
@@ -127,17 +163,17 @@ export function mergeTotals(year: number, pages: PartialTotals[]): ReportSummary
   };
 }
 
-/** One page of the year's orders, added up. Read-only, keyset-paged by (order_date, order_id). */
-export async function readPage(query: Query, orgId: string, year: number, after: PartialTotals["next"]): Promise<PartialTotals> {
+/** One page of the period's orders, added up. Read-only, keyset-paged by (order_date, order_id). */
+export async function readPage(query: Query, orgId: string, period: Period, after: PartialTotals["next"]): Promise<PartialTotals> {
   const orders = await query<{ order_id: string; order_date: string; customer_id: string; customer_name: string }>(
     `select o.order_id, to_char(o.order_date, 'YYYY-MM-DD') as order_date, o.customer_id, c.name as customer_name
      from orders o join customers c on c.org_id = o.org_id and c.customer_id = o.customer_id
      where o.org_id = $1
-       and o.order_date >= make_date($2, 1, 1) and o.order_date < make_date($2 + 1, 1, 1)
-       and ($3::date is null or (o.order_date, o.order_id) > ($3::date, $4::text))
+       and o.order_date >= $2::date and o.order_date < ($3::date + interval '1 month')
+       and ($4::date is null or (o.order_date, o.order_id) > ($4::date, $5::text))
      order by o.order_date, o.order_id
      limit ${PAGE_SIZE}`,
-    [orgId, year, after?.date ?? null, after?.orderId ?? null],
+    [orgId, firstDay(period.from), firstDay(period.to), after?.date ?? null, after?.orderId ?? null],
   );
   const page = emptyPartial();
   if (orders.length === 0) return page;
@@ -181,13 +217,13 @@ async function forReportCompany<T>(orgId: string, mode: "read" | "write", work: 
 }
 
 /** Ends the report early with a reason, unless it has already ended. True if this call ended it. */
-async function endReport(orgId: string, reportId: string, status: "refused" | "expired" | "failed", reason: string, step: string): Promise<boolean> {
+export async function endReport(orgId: string, reportId: string, status: "refused" | "expired" | "failed" | "cancelled", reason: string, step: string, cancelledBy: string | null = null): Promise<boolean> {
   return forReportCompany(orgId, "write", async (query) =>
     (await query(
-      `update sales_reports set status = $3, reason = $4, current_step = $5, updated_at = now()
-       where org_id = $1 and report_id = $2 and status in ('running', 'awaiting_approval')
+      `update sales_reports set status = $3, reason = $4, current_step = $5, cancelled_by = $6, updated_at = now()
+       where org_id = $1 and report_id = $2 and status in ${OPEN_SQL}
        returning report_id`,
-      [orgId, reportId, status, reason.slice(0, 300), step],
+      [orgId, reportId, status, reason.slice(0, 300), step, status === "cancelled" ? cancelledBy : null],
     )).length > 0);
 }
 
@@ -200,6 +236,7 @@ export type RunOutcome =
   | { outcome: "published" }
   | { outcome: "refused"; reason: string }
   | { outcome: "expired" }
+  | { outcome: "cancelled"; reason: string }
   | { outcome: "no_report" };
 
 export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
@@ -211,6 +248,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       return { outcome: "no_report" };
     }
     const p = parsed.data;
+    const period: Period = { from: p.from, to: p.to };
     const { orgId, userId } = p.envelope;
     let at = "check-starter"; // the step running now, for the failure reason
 
@@ -224,10 +262,11 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         }
         const [row] = await forReportCompany(orgId, "write", (query) =>
           query(
-            `update sales_reports set current_step = 'reading-orders', updated_at = now()
-             where org_id = $1 and report_id = $2 and created_by = $3 and year = $4 and status = 'running'
+            `update sales_reports set current_step = 'reading-orders', status_message = $6, updated_at = now()
+             where org_id = $1 and report_id = $2 and created_by = $3
+               and period_start = $4::date and period_end = $5::date and status = 'running'
              returning report_id`,
-            [orgId, p.reportId, userId, p.year],
+            [orgId, p.reportId, userId, firstDay(p.from), firstDay(p.to), `Reading the orders for ${periodLabel(period)}.`],
           ));
         return row ? { ok: true as const } : { ok: false as const, reason: null };
       });
@@ -236,29 +275,79 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         return start.reason ? { outcome: "refused", reason: start.reason } : { outcome: "no_report" };
       }
 
-      // 2. Read the year's orders a page at a time. Each step saves only that page's totals.
+      // 1b. Step 14: a period over a year waits for the starter to confirm its size
+      //     first (input_required for a Tasks client). A "No" cancels the report
+      //     from the request side; here the run only ever sees a confirmation.
+      if (periodMonths(period) > CONFIRM_ABOVE_MONTHS) {
+        at = "ask-confirmation";
+        const asked = await step.do(at, DB_STEP, () =>
+          forReportCompany(orgId, "write", async (query) =>
+            (await query(
+              `update sales_reports set status = 'awaiting_confirmation', current_step = 'waiting-for-confirmation', status_message = $3, updated_at = now()
+               where org_id = $1 and report_id = $2 and status = 'running'
+               returning report_id`,
+              [orgId, p.reportId, `This report covers ${periodMonths(period)} months, more than a year; waiting for the person who started it to confirm.`],
+            )).length > 0));
+        if (!asked) return { outcome: "no_report" };
+        at = "wait-for-confirmation";
+        try {
+          await step.waitForEvent("wait-for-confirmation", { type: CONFIRM_EVENT, timeout: APPROVAL_WAIT });
+        } catch {
+          await step.do("mark-not-confirmed", DB_STEP, () => endReport(orgId, p.reportId, "expired", REFUSED.notConfirmed, "expired"));
+          log("report_not_confirmed", p);
+          return { outcome: "expired" };
+        }
+        // Re-check in the SAME step as the write: the confirmation is read from
+        // the row (written from the starter's token), and the starter must still
+        // be a member right now.
+        at = "check-confirmation";
+        const confirmed = await step.do(at, DB_STEP, async () => {
+          const [row] = await forReportCompany(orgId, "read", (query) =>
+            query<{ status: string; confirmed_by: string | null }>(
+              "select status, confirmed_by from sales_reports where org_id = $1 and report_id = $2", [orgId, p.reportId]));
+          if (!row || row.status !== "awaiting_confirmation" || row.confirmed_by !== userId) return { ok: false as const, reason: null };
+          if (!(await reloadTenant(p.envelope, "workflow"))) {
+            await endReport(orgId, p.reportId, "cancelled", REFUSED.starterGoneAtConfirm, "cancelled");
+            return { ok: false as const, reason: REFUSED.starterGoneAtConfirm };
+          }
+          const moved = await forReportCompany(orgId, "write", async (query) =>
+            (await query(
+              `update sales_reports set status = 'running', current_step = 'reading-orders', status_message = $3, updated_at = now()
+               where org_id = $1 and report_id = $2 and status = 'awaiting_confirmation'
+               returning report_id`,
+              [orgId, p.reportId, `Confirmed; reading the orders for ${periodLabel(period)}.`],
+            )).length > 0);
+          return { ok: moved, reason: null };
+        });
+        if (!confirmed.ok) {
+          log("report_stopped", p, { at });
+          return confirmed.reason ? { outcome: "cancelled", reason: confirmed.reason } : { outcome: "no_report" };
+        }
+      }
+
+      // 2. Read the period's orders a page at a time. Each step saves only that page's totals.
       const pages: PartialTotals[] = [];
       let after: PartialTotals["next"] = null;
       for (let n = 1; n <= MAX_PAGES; n++) {
         at = `read-page-${n}`;
         const cursor = after;
         const page: PartialTotals = await step.do(at, DB_STEP, () =>
-          forReportCompany(orgId, "read", (query) => readPage(query, orgId, p.year, cursor)));
+          forReportCompany(orgId, "read", (query) => readPage(query, orgId, period, cursor)));
         pages.push(page);
         after = page.next;
         if (!after) break;
-        if (n === MAX_PAGES) throw new Error(`More than ${MAX_PAGES * PAGE_SIZE} orders in one year: too many for one report.`);
+        if (n === MAX_PAGES) throw new Error(`More than ${MAX_PAGES * PAGE_SIZE} orders in one period: too many for one report.`);
       }
 
       // 3. Add the pages up (pure), and 4. save the report for approval.
       at = "compute-totals";
-      const summary = await step.do(at, async () => mergeTotals(p.year, pages));
+      const summary = await step.do(at, async () => mergeTotals(period, pages));
       at = "save-report";
       const saved = await step.do(at, DB_STEP, () =>
         forReportCompany(orgId, "write", async (query) =>
           (await query(
             `update sales_reports
-             set report = $3::jsonb, status = 'awaiting_approval', current_step = 'waiting-for-approval', updated_at = now()
+             set report = $3::jsonb, status = 'awaiting_approval', current_step = 'waiting-for-approval', status_message = null, updated_at = now()
              where org_id = $1 and report_id = $2 and status = 'running'
              returning report_id`,
             [orgId, p.reportId, JSON.stringify(summary)],
@@ -320,59 +409,74 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
 export interface StartedReport {
   report_id: string;
   year: number;
+  from_month: string;
+  to_month: string;
+  created_at: string;
   status: ReportStatus;
   already_running: boolean;
 }
 
 /**
  * Starts a report for the caller's company, or returns the one already in
- * progress for that year. The row is committed BEFORE the run starts, so the
- * run always finds it.
+ * progress for that period. The row is committed BEFORE the run starts, so the
+ * run (and a task's first tasks/get) always finds it. Every insert path comes
+ * through here, so period_start, period_end and year are always filled
+ * (they are NOT NULL from migration 0016).
  */
-export async function startReport(tenant: TenantContext, workflow: Workflow<ReportParams>, year: number): Promise<StartedReport> {
+export async function startReport(tenant: TenantContext, workflow: Workflow<ReportParams>, period: Period): Promise<StartedReport> {
+  const months = periodMonths(period);
+  if (months < 1) throw new InputError(`The period ends (${period.to}) before it starts (${period.from}).`);
+  if (months > MAX_PERIOD_MONTHS) throw new InputError(`A report can cover at most ${MAX_PERIOD_MONTHS} months; ${periodLabel(period)} is ${months}.`);
   const reportId = crypto.randomUUID();
-  const existing = await forReportCompanyAs(tenant, "write", async (query) => {
-    const [open] = await query<{ report_id: string; status: ReportStatus }>(
-      "select report_id, status from sales_reports where org_id = $1 and year = $2 and status in ('running', 'awaiting_approval')",
-      [tenant.orgId, year],
+  const year = yearOf(period);
+  const findOpen = (query: Query) =>
+    query<{ report_id: string; status: ReportStatus; created_at: Date }>(
+      `select report_id, status, created_at from sales_reports
+       where org_id = $1 and period_start = $2::date and period_end = $3::date and status in ${OPEN_SQL}`,
+      [tenant.orgId, firstDay(period.from), firstDay(period.to)],
     );
+  const existing = await forReportCompanyAs(tenant, "write", async (query) => {
+    const [open] = await findOpen(query);
     if (open) return open;
     await query(
-      "insert into sales_reports (org_id, report_id, created_by, year) values ($1, $2, $3, $4)",
-      [tenant.orgId, reportId, tenant.userId, year],
+      `insert into sales_reports (org_id, report_id, created_by, year, period_start, period_end)
+       values ($1, $2, $3, $4, $5::date, $6::date)`,
+      [tenant.orgId, reportId, tenant.userId, year, firstDay(period.from), firstDay(period.to)],
     );
     return null;
   }).catch(async (error) => {
     // Two starts at the same moment: the unique index lets one in; return that one.
     if ((error as { code?: string }).code !== "23505") throw error;
-    const [open] = await forReportCompanyAs(tenant, "read", (query) =>
-      query<{ report_id: string; status: ReportStatus }>(
-        "select report_id, status from sales_reports where org_id = $1 and year = $2 and status in ('running', 'awaiting_approval')",
-        [tenant.orgId, year],
-      ));
+    const [open] = await forReportCompanyAs(tenant, "read", findOpen);
     if (!open) throw error;
     return open;
   });
-  if (existing) return { report_id: existing.report_id, year, status: existing.status, already_running: true };
+  if (existing) {
+    return { report_id: existing.report_id, year, from_month: period.from, to_month: period.to,
+      created_at: existing.created_at.toISOString(), status: existing.status, already_running: true };
+  }
 
-  const params: ReportParams = { envelope: envelopeFor(tenant), reportId, year };
+  const params: ReportParams = { envelope: envelopeFor(tenant), reportId, from: period.from, to: period.to };
   try {
     await workflow.create({ id: reportId, params });
   } catch (error) {
     await endReport(tenant.orgId, reportId, "failed", "The report job couldn't be started, so nothing was built. Try again in a minute.", "starting");
     throw error;
   }
-  return { report_id: reportId, year, status: "running", already_running: false };
+  return { report_id: reportId, year, from_month: period.from, to_month: period.to,
+    created_at: new Date().toISOString(), status: "running", already_running: false };
 }
 
 /** Like forReportCompany, for a request: the route comes from the request's own tenant context. */
-function forReportCompanyAs<T>(tenant: TenantContext, mode: "read" | "write", work: (query: Query) => Promise<T>): Promise<T> {
+export function forReportCompanyAs<T>(tenant: TenantContext, mode: "read" | "write", work: (query: Query) => Promise<T>): Promise<T> {
   return inTenantTransaction(databaseUrlFor(tenant), tenant.orgId, mode, work);
 }
 
 export interface ReportStatusView {
   report_id: string;
   year: number;
+  from_month: string;
+  to_month: string;
   status: ReportStatus;
   finished: boolean;
   current_step: string;
@@ -385,9 +489,10 @@ export interface ReportStatusView {
   run: string | null; // the Workflow's own status while it may still be running
 }
 
-type ReportRow = {
-  report_id: string; year: number; status: ReportStatus; current_step: string; created_by: string;
-  approved_by: string | null; reason: string | null; created_at: Date; published_at: Date | null; report: ReportSummary | null;
+export type ReportRow = {
+  report_id: string; year: number; from_month: string; to_month: string; status: ReportStatus; current_step: string;
+  status_message: string | null; created_by: string; updated_at: Date;
+  approved_by: string | null; confirmed_by: string | null; reason: string | null; created_at: Date; published_at: Date | null; report: ReportSummary | null;
 };
 
 const notFound = (reportId: string | null) =>
@@ -400,7 +505,8 @@ const notFound = (reportId: string | null) =>
 /** A report of the CALLER's company: the one named, or the latest. Row-level security keeps it to that company. */
 export async function findReport(query: Query, orgId: string, reportId: string | null): Promise<ReportRow> {
   const [row] = await query<ReportRow>(
-    `select report_id, year, status, current_step, created_by, approved_by, reason, created_at, published_at, report
+    `select report_id, year, to_char(period_start, 'YYYY-MM') as from_month, to_char(period_end, 'YYYY-MM') as to_month,
+            status, current_step, status_message, created_by, approved_by, confirmed_by, reason, created_at, updated_at, published_at, report
      from sales_reports where org_id = $1 and ($2::uuid is null or report_id = $2::uuid)
      order by created_at desc limit 1`,
     [orgId, reportId],
@@ -412,7 +518,7 @@ export async function findReport(query: Query, orgId: string, reportId: string |
 export async function getReportStatus(tenant: TenantContext, workflow: Workflow<ReportParams>, reportId: string | null): Promise<ReportStatusView> {
   const row = await forReportCompanyAs(tenant, "read", (query) => findReport(query, tenant.orgId, reportId));
   let run: string | null = null;
-  if (row.status === "running" || row.status === "awaiting_approval") {
+  if (OPEN_STATUSES.includes(row.status)) {
     // Looked up only AFTER the row was found in the caller's company. A run
     // past its retention (3 days on the free plan) is gone; the row still answers.
     try {
@@ -425,8 +531,10 @@ export async function getReportStatus(tenant: TenantContext, workflow: Workflow<
   return {
     report_id: row.report_id,
     year: row.year,
+    from_month: row.from_month,
+    to_month: row.to_month,
     status: row.status,
-    finished: !(row.status === "running" || row.status === "awaiting_approval"),
+    finished: !OPEN_STATUSES.includes(row.status),
     current_step: row.current_step,
     started_by_you: row.created_by === tenant.userId,
     approved: row.approved_by !== null,
@@ -478,6 +586,44 @@ export async function approveReport(tenant: TenantContext, workflow: Workflow<Re
   // Sent again on a repeat approval too, in case the first wake-up was lost after the row was written.
   if (result.kind === "approved") await sendApprovalEvent(workflow, result.report_id);
   return result;
+}
+
+/**
+ * Records the starter's "yes" to a report over a year (who, from the token),
+ * only while it waits for one. Exported apart from the wake-up so a test can
+ * remove the starter in between.
+ */
+export async function recordConfirmation(tenant: TenantContext, reportId: string): Promise<boolean> {
+  return forReportCompanyAs(tenant, "write", async (query) =>
+    (await query(
+      `update sales_reports set confirmed_by = $3, confirmed_at = now(), updated_at = now()
+       where org_id = $1 and report_id = $2 and status = 'awaiting_confirmation' and created_by = $3 and confirmed_by is null
+       returning report_id`,
+      [tenant.orgId, reportId, tenant.userId],
+    )).length > 0);
+}
+
+/** Wakes the run waiting for a confirmation. Carries nothing the run trusts. */
+export async function sendConfirmationEvent(workflow: Workflow<ReportParams>, reportId: string): Promise<void> {
+  await (await workflow.get(reportId)).sendEvent({ type: CONFIRM_EVENT, payload: { reportId } });
+}
+
+/**
+ * Cancels an open report: the row first (conditional, so a finished report is
+ * never changed), then the run is terminated. If terminating fails, the run's
+ * own writes are all conditional on an open status, so it can't undo this.
+ * The caller must already be checked as allowed (the starter or a current admin).
+ */
+export async function cancelReport(tenant: TenantContext, workflow: Workflow<ReportParams>, reportId: string, reason: string): Promise<boolean> {
+  const ended = await endReport(tenant.orgId, reportId, "cancelled", reason, "cancelled", tenant.userId);
+  if (ended) {
+    try {
+      await (await workflow.get(reportId)).terminate();
+    } catch (error) {
+      console.error(JSON.stringify({ event: "report_terminate_failed", orgId: tenant.orgId, reportId, ...safeErrorForLog(error) }));
+    }
+  }
+  return ended;
 }
 
 /** Rupees for the text the model reads; the structured result keeps cents. */

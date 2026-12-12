@@ -26,7 +26,7 @@ import { LIVE_RETRY } from "./live-retry";
 import { asUser, callTool } from "./mcp-client";
 import { type Connected, connect, signUpAndConnect } from "./oauth";
 import { asOwner, copyDemoInto, deleteCompany, ownerLive, ownerRows } from "./owner-db";
-import { type PartialTotals, REFUSED, ReportParamsSchema, mergeTotals, recordApproval, sendApprovalEvent, startReport } from "../src/reports";
+import { type PartialTotals, REFUSED, ReportParamsSchema, mergeTotals, periodOfYear, recordApproval, sendApprovalEvent, startReport } from "../src/reports";
 import { reloadTenant } from "../src/tenant";
 
 const PASSWORD = "correct-horse-battery"; // signUpAndConnect's default
@@ -35,13 +35,13 @@ describe("sales report: params and totals (offline)", () => {
   it("1. the run's params are only the envelope, the report ID and the year", () => {
     const envelope = { orgId: "org-a", userId: "user-a", requestId: "req-1" };
     const reportId = crypto.randomUUID();
-    expect(ReportParamsSchema.safeParse({ envelope, reportId, year: 2026 }).success).toBe(true);
+    expect(ReportParamsSchema.safeParse({ envelope, reportId, from: "2026-01", to: "2026-12" }).success).toBe(true);
     for (const bad of [
-      { envelope, reportId, year: 2026, orgId: "org-b" }, // a company next to the envelope
-      { envelope: { ...envelope, role: "admin" }, reportId, year: 2026 }, // a role inside it
-      { envelope, reportId: "not-a-uuid", year: 2026 },
+      { envelope, reportId, from: "2026-01", to: "2026-12", orgId: "org-b" }, // a company next to the envelope
+      { envelope: { ...envelope, role: "admin" }, reportId, from: "2026-01", to: "2026-12" }, // a role inside it
+      { envelope, reportId: "not-a-uuid", from: "2026-01", to: "2026-12" },
       { envelope, reportId, year: 1999 },
-      { reportId, year: 2026 },
+      { reportId, from: "2026-01", to: "2026-12" },
     ]) expect(ReportParamsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 
@@ -54,8 +54,8 @@ describe("sales report: params and totals (offline)", () => {
       next: null,
     });
     const pages = [page("2026-01", "P002", "C002", 500), page("2026-03", "P001", "C001", 500), page("2026-03", "P003", "C001", 200)];
-    const one = mergeTotals(2026, pages);
-    expect(mergeTotals(2026, [...pages].reverse())).toEqual(one);
+    const one = mergeTotals(periodOfYear(2026), pages);
+    expect(mergeTotals(periodOfYear(2026), [...pages].reverse())).toEqual(one);
     expect(one.orders).toBe(3);
     expect(one.total_cents).toBe(1200);
     expect(one.by_month).toHaveLength(12);
@@ -165,7 +165,7 @@ describe.skipIf(!live)("sales report Workflow (live, step-14-dev)", { timeout: 1
   });
 
   it("4. a member can't approve, and nothing is recorded", async () => {
-    const { started: s, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, 2025));
+    const { started: s, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, periodOfYear(2025)));
     try {
       await run.waitForStepResult({ name: "save-report" });
       const refused = await asUser(member.accessToken, () => callTool("approve_report", { report_id: s.report_id }));
@@ -179,7 +179,7 @@ describe.skipIf(!live)("sales report Workflow (live, step-14-dev)", { timeout: 1
 
   it("5. a read step that fails once is retried, and the report is the same, saved once", async () => {
     const { started, run, dispose } = await watched(
-      async () => startReport(await tenantOf(a), env.SALES_REPORT, 2026),
+      async () => startReport(await tenantOf(a), env.SALES_REPORT, periodOfYear(2026)),
       async (m) => { await m.mockStepError({ name: "read-page-1" }, new Error("Simulated Neon outage"), 1); },
     );
     try {
@@ -196,7 +196,7 @@ describe.skipIf(!live)("sales report Workflow (live, step-14-dev)", { timeout: 1
   });
 
   it("6. the approver is DEMOTED between approval and publish: refused, not published", async () => {
-    const { started, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, 2024));
+    const { started, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, periodOfYear(2024)));
     try {
       await run.waitForStepResult({ name: "save-report" });
       expect(await recordApproval(await tenantOf(a), started.report_id)).toMatchObject({ kind: "approved", first: true });
@@ -212,7 +212,7 @@ describe.skipIf(!live)("sales report Workflow (live, step-14-dev)", { timeout: 1
   });
 
   it("7. the starter is REMOVED between approval and publish: refused, not published", async () => {
-    const { started, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, 2023));
+    const { started, run, dispose } = await watched(async () => startReport(await tenantOf(member), env.SALES_REPORT, periodOfYear(2023)));
     try {
       await run.waitForStepResult({ name: "save-report" });
       expect(await recordApproval(await tenantOf(a), started.report_id)).toMatchObject({ kind: "approved" });
@@ -229,7 +229,7 @@ describe.skipIf(!live)("sales report Workflow (live, step-14-dev)", { timeout: 1
 
   it("8. nobody approves within the wait (forced timeout): expired, not published", async () => {
     const { started, run, dispose } = await watched(
-      async () => startReport(await tenantOf(a), env.SALES_REPORT, 2022),
+      async () => startReport(await tenantOf(a), env.SALES_REPORT, periodOfYear(2022)),
       async (m) => { await m.forceEventTimeout({ name: "wait-for-approval" }); },
     );
     try {

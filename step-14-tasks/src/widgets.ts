@@ -22,6 +22,7 @@ export const WIDGET_URIS = {
   "orders-table": "ui://stockroom/orders-table.html",
   "sales-chart": "ui://stockroom/sales-chart.html",
   "order-form": "ui://stockroom/order-form.html",
+  "task-status": "ui://stockroom/task-status.html",
 } as const satisfies Record<WidgetName, string>;
 
 const DESCRIPTIONS: Record<WidgetName, { title: string; description: string }> = {
@@ -29,6 +30,7 @@ const DESCRIPTIONS: Record<WidgetName, { title: string; description: string }> =
   "orders-table": { title: "Orders table (screen)", description: "One page of the company's individual orders as a table (order, date, customer, city, lines, units, total), with Next and Previous buttons that ask list_orders for the next page. Opened by list_orders." },
   "sales-chart": { title: "Sales chart (screen)", description: "A period's revenue, orders and average order, and a bar chart of revenue by month, product or customer, with a table view. Display only. Opened by get_sales_summary." },
   "order-form": { title: "New order form (screen)", description: "A new-order form: pick a customer, add products and quantities, see list prices and an estimated total, then press Create order, which calls create_order. Opened by open_order_form." },
+  "task-status": { title: "Sales report status (screen)", description: "Where a sales report stands (being built, waiting for its size to be confirmed or for approval, published, or ended with a reason), then the finished report: revenue, orders, revenue by month and the top products and customers. Display only. Opened by get_report_status and generate_sales_report." },
 };
 
 export function registerWidgets(server: McpServer): void {

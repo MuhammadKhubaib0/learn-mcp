@@ -49,7 +49,7 @@
 //    summarized (get_sales_summary), so no answer floods the model's context.
 
 import { env } from "cloudflare:workers";
-import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { McpServer, ProtocolError, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { COMPARISONS, compareDesigns } from "./compare";
 import { DatabaseError, forTenant, type Mode, type Query } from "./db";
@@ -74,7 +74,13 @@ import { PLAYBOOK_URI, playbookEntry, registerSkills } from "./skills";
 import { PLAYBOOK_LIMITS, playbookItem, renderPlaybook, savePlaybook } from "./playbook";
 import { DRAFT_MAX_LINES, WRITE_LIMIT, userState } from "./user-state";
 import { type PricedDraft, checkDraftIds, priceDraft } from "./drafts";
-import { APPROVAL_WAIT, REPORT_STATUSES, TOP_N, approveReport, getReportStatus, rupeesOf, startReport } from "./reports";
+import {
+  APPROVAL_WAIT, MAX_PERIOD_MONTHS, MonthSchema, REPORT_STATUSES, TOP_N, approveReport, getReportStatus, periodLabel,
+  periodOfYear, rupeesOf, startReport,
+} from "./reports";
+import {
+  RATE_LIMITED_CODE, TASKS_EXTENSION, cancelTask, clientDeclaresTasks, createTaskResult, getTask, requireTasksCapability, updateTask,
+} from "./tasks";
 import { FAILED_ROWS_SHOWN, IMPORT_HEADER, MAX_CSV_CHARS, MAX_IMPORT_ROWS, ROWS_PER_MESSAGE, getImportStatus, startImport } from "./imports";
 
 // Input objects are STRICT: an unknown field is an error, not silently dropped.
@@ -123,7 +129,15 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "bulk_import_orders",
   "start_sales_report",
   "approve_report",
+  "generate_sales_report",
 ]);
+
+/**
+ * The task methods that change something (step 14). Like WRITE_TOOLS, each
+ * takes a rate-limit slot from the caller's UserState before it runs.
+ * tasks/get only reads, so it is never limited.
+ */
+export const WRITE_TASK_METHODS: ReadonlySet<string> = new Set(["tasks/update", "tasks/cancel"]);
 
 /** The rate-limit error: says nothing happened, when to retry, and that reads still work. */
 export function rateLimitError(retryAfterSeconds: number) {
@@ -1553,6 +1567,8 @@ export function createServer(): McpServer {
   const thisYear = () => new Date().getUTCFullYear();
   const ReportSummaryOutput = z.object({
     year: z.number(),
+    from_month: z.string(),
+    to_month: z.string(),
     orders: z.number(),
     total_cents: z.number(),
     by_month: z.array(z.object({ month: z.string(), orders: z.number(), total_cents: z.number() })),
@@ -1588,14 +1604,16 @@ export function createServer(): McpServer {
     withTenant("start_sales_report", async ({ year }, tenant) => {
       let started;
       try {
-        started = await startReport(tenant, env.SALES_REPORT, year);
+        // Step 13's year is the period January..December (migration 0016 needs both ends).
+        started = await startReport(tenant, env.SALES_REPORT, periodOfYear(year));
       } catch (error) {
         return reportProblem("start_sales_report", tenant, error, "The report couldn't be started just now. Nothing was built.");
       }
       const text = started.already_running
         ? `Your company already has a ${year} report in progress: ${started.report_id} (${started.status}). No second one was started. Check it with get_report_status.`
         : `Started the ${year} sales report ${started.report_id}. It's being built in the background; check it with get_report_status (report_id ${started.report_id}). Once it's built, a company admin approves it with approve_report.`;
-      return { structuredContent: { ...started }, content: [{ type: "text" as const, text }] };
+      const { report_id, status, already_running } = started;
+      return { structuredContent: { report_id, year, status, already_running }, content: [{ type: "text" as const, text }] };
     }),
   );
 
@@ -1612,6 +1630,8 @@ export function createServer(): McpServer {
       outputSchema: z.object({
         report_id: z.string(),
         year: z.number(),
+        from_month: z.string(),
+        to_month: z.string(),
         status: z.enum(REPORT_STATUSES),
         finished: z.boolean(),
         current_step: z.string(),
@@ -1624,6 +1644,8 @@ export function createServer(): McpServer {
         run: z.string().nullable(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // The TaskStatus screen (step 14): progress, then the report. Display only.
+      _meta: { ui: { resourceUri: WIDGET_URIS["task-status"] } },
     },
     withTenant("get_report_status", async ({ report_id }, tenant) => {
       let s;
@@ -1632,13 +1654,16 @@ export function createServer(): McpServer {
       } catch (error) {
         return reportProblem("get_report_status", tenant, error, "The report's status couldn't be read just now.");
       }
+      const label = periodLabel({ from: s.from_month, to: s.to_month });
       const head = {
-        running: `Report ${s.report_id} (${s.year}) is still being built (step: ${s.current_step}). Check again in a little while.`,
-        awaiting_approval: `Report ${s.report_id} (${s.year}) is built and waiting for a company admin to approve it with approve_report.`,
-        published: `Report ${s.report_id} (${s.year}) is published.`,
-        refused: `Report ${s.report_id} (${s.year}) was not published: ${s.reason}`,
-        expired: `Report ${s.report_id} (${s.year}) expired: ${s.reason}`,
-        failed: `Report ${s.report_id} (${s.year}) failed: ${s.reason}`,
+        running: `Report ${s.report_id} (${label}) is still being built (step: ${s.current_step}). Check again in a little while.`,
+        awaiting_confirmation: `Report ${s.report_id} (${label}) is waiting for the person who started it to confirm its size.`,
+        awaiting_approval: `Report ${s.report_id} (${label}) is built and waiting for a company admin to approve it with approve_report.`,
+        published: `Report ${s.report_id} (${label}) is published.`,
+        refused: `Report ${s.report_id} (${label}) was not published: ${s.reason}`,
+        expired: `Report ${s.report_id} (${label}) expired: ${s.reason}`,
+        failed: `Report ${s.report_id} (${label}) failed: ${s.reason}`,
+        cancelled: `Report ${s.report_id} (${label}) was cancelled: ${s.reason}`,
       }[s.status];
       const r = s.report;
       const lines = [head, ...(r ? [
@@ -1684,5 +1709,126 @@ export function createServer(): McpServer {
       };
     }),
   );
+
+  registerReportTask(server, reportProblem);
   return server;
+}
+
+/**
+ * Step 14: the same report Workflow, exposed through the MCP Tasks extension
+ * (src/tasks.ts). generate_sales_report answers a Tasks client with a task
+ * handle at once, and every other client with a plain result (then
+ * get_report_status / approve_report, step 13's fallback). It has no
+ * outputSchema on purpose: a task handle carries no structuredContent, and the
+ * SDK would reject it against one.
+ */
+/** The current month, "YYYY-MM", in UTC. */
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+function registerReportTask(
+  server: McpServer,
+  reportProblem: (tool: string, tenant: TenantContext, error: unknown, what: string) => ReturnType<typeof toolError>,
+) {
+  // Advertised in server/discover. (ServerCapabilities' extensions field is typed for this.)
+  server.server.registerCapabilities({ extensions: { [TASKS_EXTENSION]: {} } });
+
+  server.registerTool(
+    "generate_sales_report",
+    {
+      title: "Generate a sales report (as a task)",
+      description:
+        `Builds a sales report for the signed-in user's company over a period of whole months (at most ${MAX_PERIOD_MONTHS}), as a background job: totals by month, the top ${TOP_N} products and the top ${TOP_N} customers. A client that supports MCP Tasks gets a task to follow until the report is finished. Other clients get a report_id at once; check it with get_report_status. When it's built it waits for a company admin to approve it (for up to ${APPROVAL_WAIT}), and only then is it published. If the company already has a report for the same period in progress, it returns that one instead of starting a second. Any member of the company may start one.`,
+      inputSchema: strictInput("generate_sales_report", {
+        from_month: MonthSchema.describe("The first month to include, as YYYY-MM, e.g. 2026-01."),
+        to_month: MonthSchema.describe("The last month to include, as YYYY-MM, e.g. 2026-12. Not in the future."),
+      }, " The company and the user come from the sign-in."),
+      // Starts a new job (or returns the open one); never changes or removes data.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // The TaskStatus screen (step 14): progress, then the report. Display only.
+      _meta: { ui: { resourceUri: WIDGET_URIS["task-status"] } },
+    },
+    withTenant("generate_sales_report", async ({ from_month, to_month }, tenant, ctx) => {
+      const period = { from: from_month, to: to_month };
+      if (to_month > thisMonth()) return toolError(`to_month (${to_month}) is in the future. Use ${thisMonth()} or earlier.`);
+      let started;
+      try {
+        started = await startReport(tenant, env.SALES_REPORT, period);
+      } catch (error) {
+        return reportProblem("generate_sales_report", tenant, error, "The report couldn't be started just now. Nothing was built.");
+      }
+      if (clientDeclaresTasks(ctx)) {
+        // The task handle. content: [] only satisfies the wrapper's type; the SDK adds the same.
+        return { ...(await createTaskResult(tenant, started.report_id)), content: [] };
+      }
+      const label = periodLabel(period);
+      const text = started.already_running
+        ? `Your company already has a ${label} report in progress: ${started.report_id} (${started.status}). No second one was started. Check it with get_report_status.`
+        : `Started the ${label} sales report ${started.report_id}. It's being built in the background; check it with get_report_status (report_id ${started.report_id}). Once it's built, a company admin approves it with approve_report.`;
+      return {
+        structuredContent: { report_id: started.report_id, from_month, to_month, status: started.status, already_running: started.already_running },
+        content: [{ type: "text" as const, text }],
+      };
+    }),
+  );
+
+  // tasks/get: the task as it stands, for the caller's company only (src/tasks.ts, plan point 3).
+  server.server.setRequestHandler("tasks/get", { params: z.object({ taskId: z.string().max(100) }) }, async ({ taskId }, ctx) =>
+    taskRequest("tasks/get", ctx, async (tenant) => ({ ...(await getTask(tenant, env.SALES_REPORT, taskId)) })));
+
+  // tasks/update: answers to the size question (the starter) or the approval form (an admin). An empty ack.
+  server.server.setRequestHandler(
+    "tasks/update",
+    // inputResponses isn't in params here: the SDK lifts it off every request
+    // (the same field carries 2026-07-28 multi-round-trip answers) into
+    // ctx.mcpReq.inputResponses, keeping only plain answer objects.
+    { params: z.object({ taskId: z.string().max(100) }) },
+    async ({ taskId }, ctx) =>
+      taskRequest("tasks/update", ctx, async (tenant) => {
+        await updateTask(tenant, env.SALES_REPORT, taskId, (ctx.mcpReq.inputResponses ?? {}) as Record<string, unknown>);
+        return {};
+      }),
+  );
+
+  // tasks/cancel: the starter or a current admin. An empty ack; the task then shows as cancelled.
+  server.server.setRequestHandler("tasks/cancel", { params: z.object({ taskId: z.string().max(100) }) }, async ({ taskId }, ctx) =>
+    taskRequest("tasks/cancel", ctx, async (tenant) => {
+      await cancelTask(tenant, env.SALES_REPORT, taskId);
+      return {};
+    }));
+}
+
+/**
+ * Runs one tasks/* request: the Tasks capability first (-32021 without it), then
+ * the caller's tenant context from the verified token, and one log line with
+ * IDs and the outcome only, like tool_call.
+ */
+async function taskRequest<T>(method: string, ctx: ServerContext, work: (tenant: TenantContext) => Promise<T>): Promise<T> {
+  requireTasksCapability(ctx);
+  const tenant = tenantOf(ctx);
+  const started = Date.now();
+  let outcome: "ok" | "not_found" | "refused" | "limited" | "error" = "error";
+  try {
+    // Writes take a rate-limit slot first, like the write tools (README prompt 5 of step 11).
+    if (WRITE_TASK_METHODS.has(method)) {
+      const slot = await userState(tenant).takeWriteSlot();
+      if (!slot.ok) {
+        outcome = "limited";
+        throw new ProtocolError(RATE_LIMITED_CODE, rateLimitError(slot.retryAfterSeconds).content[0]!.text, {
+          retry_after_seconds: slot.retryAfterSeconds,
+        });
+      }
+    }
+    const result = await work(tenant);
+    outcome = "ok";
+    return result;
+  } catch (error) {
+    const code = (error as { code?: number }).code;
+    if (outcome === "limited") { /* already counted */ }
+    else if (code === -32602) outcome = "not_found";
+    else if (code === -32003) outcome = "refused";
+    else console.error(JSON.stringify({ event: "task_request_failed", method, ...logFields(tenant), ...safeErrorForLog(error) }));
+    throw error;
+  } finally {
+    console.log(JSON.stringify({ event: "task_call", method, ...logFields(tenant), outcome, ms: Date.now() - started }));
+  }
 }

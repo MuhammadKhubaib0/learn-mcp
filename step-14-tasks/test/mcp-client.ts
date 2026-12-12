@@ -68,6 +68,8 @@ export function modernCall(id: number, method: string, params: Record<string, un
       // the resource URI for resources/read. The server rejects a mismatch.
       ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
       ...(typeof params.uri === "string" ? { "mcp-name": params.uri } : {}),
+      // Tasks (step 14): tasks/get, tasks/update and tasks/cancel name the task.
+      ...(typeof params.taskId === "string" ? { "mcp-name": params.taskId } : {}),
     },
     {
       jsonrpc: "2.0",
@@ -84,6 +86,38 @@ export function modernCall(id: number, method: string, params: Record<string, un
     },
     fetch,
   );
+}
+
+// The Tasks extension's per-request capability (step 14).
+export const TASKS_CAPS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
+
+/**
+ * A 2026-07-28 request with the client capabilities the test chooses (for
+ * example TASKS_CAPS), answered as { status, body } WITHOUT asserting 200, so a
+ * test can check an error answer exactly. Same headers as modernCall.
+ */
+export async function modernRaw(
+  id: number, method: string, params: Record<string, unknown> = {}, clientCapabilities: Record<string, unknown> = {},
+): Promise<{ status: number; body: { result?: Record<string, unknown>; error?: { code: number; message: string; data?: unknown } } }> {
+  const name = typeof params.name === "string" ? params.name : typeof params.taskId === "string" ? params.taskId : undefined;
+  const response = await workerFetch(new Request("http://localhost/mcp", {
+    method: "POST",
+    headers: {
+      ...BASE_HEADERS, ...(await bearer()),
+      "mcp-protocol-version": MODERN_VERSION, "mcp-method": method, ...(name ? { "mcp-name": name } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id, method,
+      params: { ...params, _meta: {
+        "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+        "io.modelcontextprotocol/clientInfo": { name: "vitest", version: "0.0.0" },
+        "io.modelcontextprotocol/clientCapabilities": clientCapabilities,
+      } },
+    }),
+  }));
+  const text = await response.text();
+  const json = text.trimStart().startsWith("{") ? text : (text.split("\n").find((line) => line.startsWith("data:"))?.slice(5) ?? "");
+  return { status: response.status, body: JSON.parse(json) };
 }
 
 // 2025 era: what older clients send, starting with an initialize handshake.

@@ -11,12 +11,16 @@
 //    recoverable rate-limit error with retry_after_seconds, and its log line
 //    says "limited". Read tools still work at the limit, and another person
 //    is not affected.
+// 3. Step 14: tasks/update and tasks/cancel take a write slot too (they are
+//    WRITE_TASK_METHODS), and tasks/get doesn't. 21 simultaneous tasks/cancel
+//    calls: 20 run (each answers "Task not found", since the IDs are random),
+//    1 gets the rate-limit error (-32029) with retry_after_seconds.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIVE_RETRY } from "./live-retry";
-import { asUser, callTool, modernCall } from "./mcp-client";
+import { TASKS_CAPS, asUser, callTool, modernCall, modernRaw } from "./mcp-client";
 import { signUpAndConnect } from "./oauth";
 import { ownerLive } from "./owner-db";
-import { WRITE_TOOLS } from "../src/server";
+import { WRITE_TASK_METHODS, WRITE_TOOLS } from "../src/server";
 import { WRITE_LIMIT } from "../src/user-state";
 
 afterEach(() => vi.restoreAllMocks());
@@ -71,5 +75,30 @@ describe.skipIf(!ownerLive)("the write rate limit through /mcp (step 11, live)",
     // Someone else, at the same moment, is not limited.
     const theirs = await asUser(other.accessToken, () => callTool("clear_draft"));
     expect(theirs.isError, JSON.stringify(theirs)).toBeFalsy();
+  }, 60_000);
+
+  it("tasks/update and tasks/cancel take write slots; tasks/get doesn't", async () => {
+    expect([...WRITE_TASK_METHODS].sort()).toEqual(["tasks/cancel", "tasks/update"]);
+    const me = await signUpAndConnect("Cancels Too Fast");
+    const NOT_FOUND = { code: -32602, message: "Failed to retrieve task: Task not found" };
+
+    const results = await asUser(me.accessToken, () =>
+      Promise.all(Array.from({ length: WRITE_LIMIT + 1 }, (_, i) =>
+        modernRaw(i + 1, "tasks/cancel", { taskId: crypto.randomUUID() }, TASKS_CAPS))));
+    const errors = results.map((r) => r.body.error);
+    expect(errors.filter((e) => e?.code === -32602)).toHaveLength(WRITE_LIMIT);
+    const limited = errors.filter((e) => e?.code === -32029);
+    expect(limited, JSON.stringify(errors)).toHaveLength(1);
+    expect(limited[0]!.message).toMatch(new RegExp(`^Rate limit: you can make at most ${WRITE_LIMIT} changes`));
+    const wait = (limited[0]!.data as { retry_after_seconds: number }).retry_after_seconds;
+    expect(wait).toBeGreaterThanOrEqual(1);
+    expect(wait).toBeLessThanOrEqual(60);
+
+    // At the limit: tasks/update is refused too, and tasks/get (a read) still answers.
+    const update = await asUser(me.accessToken, () =>
+      modernRaw(30, "tasks/update", { taskId: crypto.randomUUID(), inputResponses: {} }, TASKS_CAPS));
+    expect(update.body.error?.code, JSON.stringify(update.body)).toBe(-32029);
+    const get = await asUser(me.accessToken, () => modernRaw(31, "tasks/get", { taskId: crypto.randomUUID() }, TASKS_CAPS));
+    expect(get.body.error).toEqual(NOT_FOUND);
   }, 60_000);
 });

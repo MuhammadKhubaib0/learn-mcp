@@ -199,6 +199,7 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
   start_sales_report: { year: 2026 },
   get_report_status: {},
   approve_report: { report_id: "00000000-0000-4000-8000-000000000000" },
+  generate_sales_report: { from_month: "2026-01", to_month: "2026-01" },
 };
 
 const FOREIGN_FIELDS = ["org_id", "orgId", "company_id", "tenant_id", "user_id", "userId"] as const;

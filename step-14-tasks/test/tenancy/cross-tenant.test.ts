@@ -14,7 +14,8 @@
 //   7. access after removal;
 //   8. draft orders in Durable Objects (step 11);
 //   9. bulk imports through the queue (step 12);
-//   10. year-end sales reports in a Workflow (step 13).
+//   10. year-end sales reports in a Workflow (step 13);
+//   11. sales reports as MCP tasks (step 14).
 //
 // Runs with `npm test`. It needs both dev databases (.dev.vars); without them
 // it skips rather than pass by testing nothing.
@@ -33,8 +34,8 @@ import { GROUP_BY } from "../../src/summary";
 import { resolveTenant, tenantKey, tenantObjectName } from "../../src/tenant";
 import type { UserState } from "../../src/user-state";
 import { IMPORT_HEADER, handleImportMessage } from "../../src/imports";
-import { REFUSED } from "../../src/reports";
-import { MODERN_VERSION, asUser, callTool, type ToolResult } from "../mcp-client";
+import { REFUSED, ReportParamsSchema } from "../../src/reports";
+import { MODERN_VERSION, TASKS_CAPS, asUser, callTool, modernRaw, type ToolResult } from "../mcp-client";
 import { BASE, connect, cookiesFrom, postJson, uniqueEmail } from "../oauth";
 import { BRAVO, type Companies, asOwnerOn, bothLive, cleanUp, makeCompanies } from "./fixtures";
 import { embedProducts, loadPolicy } from "../search-fixtures";
@@ -646,8 +647,13 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
         { orgId: co.a.orgId, userId: co.b.userId, requestId: crypto.randomUUID() },
       ]) {
         const reportId = crypto.randomUUID();
+        const params = { envelope, reportId, from: "2026-01", to: "2026-12" };
+        // The params themselves are valid, so the only thing that can refuse this
+        // run is the envelope check (the starter isn't a member of that company),
+        // never a bad-params "no_report".
+        expect(ReportParamsSchema.safeParse(params).success).toBe(true);
         await using run = await introspectWorkflowInstance(env.SALES_REPORT, reportId);
-        await env.SALES_REPORT.create({ id: reportId, params: { envelope, reportId, year: 2026 } });
+        await env.SALES_REPORT.create({ id: reportId, params });
         await run.waitForStatus("complete");
         expect(await run.getOutput()).toEqual({ outcome: "refused", reason: REFUSED.starterGone });
         for (const [url, org] of [[env.MIGRATION_DATABASE_URL, co.a.orgId], [env.ENTERPRISE_MIGRATION_DATABASE_URL, co.b.orgId]] as const) {
@@ -668,6 +674,93 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
         Number((await c.query<{ n: string }>(
           "select count(*) as n from orders where org_id = $1 and order_date >= '2026-01-01' and order_date < '2027-01-01'", [co.a.orgId])).rows[0]!.n));
       expect((status.structuredContent!.report as { orders: number }).orders).toBe(aOrders);
+    }, 120_000);
+  });
+
+  describe("11. sales reports as MCP tasks (step 14)", () => {
+    const NOT_FOUND = { code: -32602, message: "Failed to retrieve task: Task not found" };
+    const taskCall = (as: typeof asA, method: string, params: Record<string, unknown>) =>
+      as(() => modernRaw(7, method, params, TASKS_CAPS));
+    // Starts a report as a task through /mcp and waits until the run has saved
+    // it (awaiting_approval). The run is watched from before it starts.
+    const startTaskAndBuild = async (as: typeof asA, from_month: string, to_month: string) => {
+      const wf = await introspectWorkflow(env.SALES_REPORT);
+      try {
+        const started = await taskCall(as, "tools/call", { name: "generate_sales_report", arguments: { from_month, to_month } });
+        expect(started.body.result, JSON.stringify(started.body)).toMatchObject({ resultType: "task" });
+        const [run] = await wf.get();
+        await run!.waitForStepResult({ name: "save-report" });
+        return started.body.result!.taskId as string;
+      } finally {
+        await wf.dispose();
+      }
+    };
+    const bRow = (reportId: string) =>
+      asOwnerOn(env.ENTERPRISE_MIGRATION_DATABASE_URL, co.b.orgId, async (c) =>
+        (await c.query("select status, approved_by, cancelled_by, published_at from sales_reports where org_id = $1 and report_id = $2",
+          [co.b.orgId, reportId])).rows[0]);
+
+    // Retry-safe: a failed attempt can leave a report open, and a new start for
+    // the same months would return it instead of starting a run.
+    const closeOpenReports = async () => {
+      for (const [url, org] of [[env.MIGRATION_DATABASE_URL, co.a.orgId], [env.ENTERPRISE_MIGRATION_DATABASE_URL, co.b.orgId]] as const) {
+        await asOwnerOn(url, org, (c) => c.query(
+          `update sales_reports set status = 'failed', reason = 'Closed by the test set-up.'
+           where org_id = $1 and status in ('running', 'awaiting_confirmation', 'awaiting_approval')`, [org]));
+      }
+    };
+
+    it("A's tasks/get, tasks/update and tasks/cancel on B's task get exactly the same answer as a random ID; B's task is untouched", async () => {
+      await closeOpenReports();
+      // B's run is watched for the whole test, so it stays alive while A tries to reach it.
+      const wf = await introspectWorkflow(env.SALES_REPORT);
+      try {
+        const started = await taskCall(asB, "tools/call", { name: "generate_sales_report", arguments: { from_month: "2026-01", to_month: "2026-02" } });
+        expect(started.body.result, JSON.stringify(started.body)).toMatchObject({ resultType: "task" });
+        const bId = started.body.result!.taskId as string;
+        const [run] = await wf.get();
+        await run!.waitForStepResult({ name: "save-report" });
+        const nobody = crypto.randomUUID();
+        const approve = { inputResponses: { approve: { action: "accept", content: { approve: true } } } };
+        for (const [method, extra] of [["tasks/get", {}], ["tasks/update", approve], ["tasks/cancel", {}]] as const) {
+          const seenB = await taskCall(asA, method, { taskId: bId, ...extra });
+          const seenNobody = await taskCall(asA, method, { taskId: nobody, ...extra });
+          // Word for word the same answer (same status, same JSON-RPC error), and it's "not found".
+          expect(seenB, method).toEqual(seenNobody);
+          expect(seenB.body.error, method).toEqual(NOT_FOUND);
+          noLeak(seenB.body, `${method} (B's task)`);
+        }
+        // B's report wasn't approved, cancelled or published, and B still sees its own approval form.
+        expect(await bRow(bId)).toEqual({ status: "awaiting_approval", approved_by: null, cancelled_by: null, published_at: null });
+        expect((await taskCall(asB, "tasks/get", { taskId: bId })).body.result).toMatchObject({ taskId: bId, status: "input_required" });
+      } finally {
+        await wf.dispose();
+      }
+    }, 120_000);
+
+    it("A's own task holds only A's data, and A's approval of it never reaches B's report", async () => {
+      await closeOpenReports();
+      const bId = await startTaskAndBuild(asB, "2026-03", "2026-04");
+      // A's run is watched until it has published, so the approval's wake-up reaches it.
+      const wf = await introspectWorkflow(env.SALES_REPORT);
+      try {
+        const started = await taskCall(asA, "tools/call", { name: "generate_sales_report", arguments: { from_month: "2026-03", to_month: "2026-04" } });
+        expect(started.body.result, JSON.stringify(started.body)).toMatchObject({ resultType: "task" });
+        const aId = started.body.result!.taskId as string;
+        const [run] = await wf.get();
+        await run!.waitForStepResult({ name: "save-report" });
+        const seen = await taskCall(asA, "tasks/get", { taskId: aId });
+        expect(seen.body.result).toMatchObject({ taskId: aId, status: "input_required" });
+        noLeak(seen.body, "tasks/get (A's task)");
+        expect(JSON.stringify(seen.body)).not.toContain(bId);
+        // A approves A's own report: B's report, for the same months, is untouched.
+        expect((await taskCall(asA, "tasks/update", { taskId: aId, inputResponses: { approve: { action: "accept", content: { approve: true } } } })).body.error)
+          .toBeUndefined();
+        await run!.waitForStatus("complete");
+      } finally {
+        await wf.dispose();
+      }
+      expect(await bRow(bId)).toEqual({ status: "awaiting_approval", approved_by: null, cancelled_by: null, published_at: null });
     }, 120_000);
   });
 });
