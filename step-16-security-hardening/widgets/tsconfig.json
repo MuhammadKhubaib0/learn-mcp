@@ -1,0 +1,19 @@
+{
+  // The widgets run in the browser (the host's sandboxed iframe), not in the
+  // Worker, so they get the DOM library and JSX here and the Worker's
+  // tsconfig never sees DOM types. Vite bundles; tsc only checks.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["dist"]
+}
