@@ -276,3 +276,13 @@ It runs on every push and pull request that touches this step or the workflow. I
 | Offline list (no `.dev.vars`) | 19 files, 91 passed, 52 skipped, no failed attempts |
 
 This cross-tenant run was clean, with no connection errors, on a steady network.
+
+**Second CI run** (run 50375522203, commit `37aa871`): **both jobs passed.**
+- `offline`: 1 m 45 s.
+- `database`: 4 m 36 s. Both databases have every migration ("Every tenant database (2) has every migration"). **49 of 49 files, 451 of 451 tests passed, 0 skipped** (the skip guard printed `passed 451, failed 0, skipped 0`), in 234 s. There were no failed attempts and no connection errors.
+- **The 4 `"outcome":"limited"` lines** are all in `rate-limit.test.ts`, which proves the limit on purpose (21 simultaneous writes, and `tasks/update` and `tasks/cancel` taking write slots).
+- **7 `uncaught exception` lines, none a test failure:**
+  - 3 are `UserState owner check failed`: the owner guard refusing on purpose, in `data-matrix`.
+  - 4 are Workflow messages: `Engine was never started` (2) and `instance.not_found` in cross-tenant block 10, and a `WorkflowTimeoutError` after 259,200,000 ms (3 days) in `reports.test.ts` test 7. I believe these come from tests that cancel or end a Workflow on purpose; the log doesn't say, so this is not proven.
+
+The cross-tenant suite now runs in CI on every push, with no secrets and never touching Neon.
