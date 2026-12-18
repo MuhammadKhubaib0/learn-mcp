@@ -1,0 +1,7 @@
+/* The orders table's pager. The table itself is styled in shared/base.css. */
+.pager {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}

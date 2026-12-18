@@ -1,0 +1,174 @@
+# Step 17 notes: Testing, Evals and Observability
+
+**Live server:** not deployed yet.
+
+**Defence video:** not needed, step 17 is not a milestone.
+
+## Setup: step 17 as its own step
+
+I copied step 16 by following "Copying a step" in AGENTS.md, so step 17 deploys as `learn-mcp-step-17` beside the earlier steps and shares none of their resources. Step 16 was already on the Cloudflare CLI (`cf`), so no `cf migrate` was needed.
+
+- **Copied:** 174 files, including `SECURITY.md` (step 17 builds on the threat model), `.dev.vars.example` and `.dev.vars.ai` (git-ignored). Not copied: step 16's README, notes, screenshots, `.dev.vars`, `.dev.vars.step-16`, `node_modules`, `.cloudflare`, `widgets/dist` and the generated files. Step 17's own `README.md` is unchanged.
+- **Renamed:** 110 replacements in 38 files, plus `package-lock.json`. The Worker and server are now `learn-mcp-step-17`. The D1 is `learn-mcp-step-17-auth`, the queues are `learn-mcp-step-17-order-imports`, `-order-imports-dlq`, `-events` and `-events-dlq`, and the Workflow is `learn-mcp-step-17-sales-report`. The scripts are now `:step-17`, reading `.dev.vars.step-17`. History comments ("Step 16: …") and every file in `db/migrations/` are unchanged.
+- **`compatibilityDate`:** 2026-12-18, today in UTC.
+- **Same Cloudflare account as step 16:** `e1139bddde18b3535808eb87e70ed2db`, through the same `cf` login profile, `--profile step16`. That name is the login for this account, not a step 16 resource, so the `deploy` and `auth:migrate` scripts keep it. `cloudflare.config.ts` pins the `accountId`.
+- **`SCOPE_ENFORCEMENT` stays `"enforce"`:** clients connecting to step 17 get all three Stockroom scopes from the start.
+- **`.dev.vars.example`** now also lists `REQUEST_STATE_SECRET`, which step 16 added but the example didn't show.
+- **The search for step 16 values** (its D1, KV, Hyperdrive and queue IDs, `learn-mcp-step-16`, `.dev.vars.step-16`, its four Neon endpoints, its two live versions and its two companies' org IDs, including in git-ignored files) found one: step 16's version in `SECURITY.md`, now replaced. **None is left.**
+
+**Env files** (git-ignored):
+- **`.dev.vars`:** a new `BETTER_AUTH_SECRET` and `REQUEST_STATE_SECRET` (43 characters each, never printed), and empty lines for the two `step-17-dev` owner strings and their connector strings.
+- **`.dev.vars.step-17`:** empty lines for the two graded owner strings and their connector strings.
+
+**Checks:** `npm install` and the typecheck pass (every widget under 512 KB). The offline tests (the CI set) gave **61 passed, 52 live tests skipped, 0 failed**.
+
+**Cloudflare resources** (account `e1139bdd…`, `--profile step16`, all created on the first try):
+
+| Resource | Name | ID |
+| --- | --- | --- |
+| D1 | `learn-mcp-step-17-auth` | `b0609a45-9738-4064-b304-d3e5705f3a78` |
+| KV | `learn-mcp-step-17-settings` | `78e76d66f9d2427cb253cc3bfca3a929` |
+| Queue | `learn-mcp-step-17-order-imports-dlq` | `20279515711f482bbc43349d39122f61` |
+| Queue | `learn-mcp-step-17-order-imports` | `7c23dc0227ec4c8c81ff8dfc524dcf81` |
+| Queue | `learn-mcp-step-17-events-dlq` | `9fa5a1e0b31545f1b129b8a88134b540` |
+| Queue | `learn-mcp-step-17-events` | `9e987864ba4e4133a585c7d0d2a5eede` |
+
+The D1 and KV IDs are in `cloudflare.config.ts`, and the D1 ID is in both `auth:migrate` scripts. The auth migration `0001_better_auth.sql` is applied locally and remotely (17 tables). Only the two Hyperdrive IDs are still placeholders.
+
+## Evals: a complete manual pass instead of the automated run
+
+I have no Claude API credits, so, as the step 17 checklist allows (and as in The Quratulain Zero-Cost AI Workflow), the automated run is replaced by a **complete manual pass**: all 30 prompts in both claude.ai and ChatGPT, with first-pass and final results recorded in `evals/`. The `npm run evals` script will still be written, so it runs as soon as an Anthropic API key is in `.dev.vars`.
+
+## Plan for prompt 7: the cross-tenant suite in CI without secrets
+
+The cross-tenant suite will run in GitHub Actions against a **throwaway Postgres service container with pgvector**, created for each run and gone afterwards. CI needs no secrets and never touches Neon.
+
+## Neon branches and connector passwords (18 December)
+
+| Project | Branch | Endpoint | Where |
+| --- | --- | --- | --- |
+| learn-mcp-2 (shared tier) | `step-17` (from `step-16`) | `ep-winter-star-bice8clp` | `.dev.vars.step-17` |
+| learn-mcp-2 | `step-17-dev` (from `step-17`) | `ep-empty-salad-bikqedt5` | `.dev.vars` |
+| learn-mcp-enterprise-2 | `step-17` (from `step-16`) | `ep-rapid-bar-bij865oe` | `.dev.vars.step-17` |
+| learn-mcp-enterprise-2 | `step-17-dev` (from `step-17`) | `ep-delicate-firefly-binuajzw` | `.dev.vars` |
+
+Auto-delete is Never on all four.
+
+**Read-only check** (owner, direct, no `-pooler`, all in Singapore): the two shared branches each have 19 migrations and 707 orders in 5 companies; the enterprise dev branch has 19 migrations and 282 orders in 2 companies; all three have `stockroom_app` and `stockroom_auditor`. Connect times 1.8 s.
+
+**A mix-up, as in step 16:** the enterprise graded owner string (`ep-rapid-bar`) was pasted on `ENTERPRISE_CONNECTOR_DATABASE_URL` in `.dev.vars.step-17`, and `ENTERPRISE_MIGRATION_DATABASE_URL` was empty. The password script for that branch writes to that line, so I held it.
+
+**Connector passwords** (`stockroom_app`, new random passwords written straight into the env files, never shown): `ep-empty-salad` and `ep-delicate-firefly` (`.dev.vars`), and `ep-winter-star` (`.dev.vars.step-17`). `ep-rapid-bar` waits for the fix.
+
+**The fix:** Khubaib moved the `ep-rapid-bar` string to `ENTERPRISE_MIGRATION_DATABASE_URL`. Read-only check: owner, direct, 19 migrations, 282 orders in 2 companies, both roles present. The first try timed out after 26 s (`Connection terminated unexpectedly`), probably the branch's compute waking up; the second answered in 13 s. Then `stockroom_app` got a new password on `ep-rapid-bar` (`ENTERPRISE_CONNECTOR_DATABASE_URL`, not shown). All four connector strings are now set.
+
+## Hyperdrive and the database tests on `step-17-dev` (18 December)
+
+- **Hyperdrive:** Khubaib ran both create commands with `--profile step16`. `learn-mcp-step-17` is `971560fe0bd246ce9e7607b6dd3f72ea` (origin `ep-winter-star`, `stockroom_app`) and `learn-mcp-step-17-enterprise` is `415230f8e9dc4d649fec13f06bda5a27` (origin `ep-rapid-bar`, `stockroom_app`). Both were created with caching on, so I turned it off with `cf hyperdrive edit --caching-disabled` and confirmed it with `cf hyperdrive get` (no `-pooler`, database `neondb`). Both IDs are in `cloudflare.config.ts`, no placeholder is left, and the typecheck passes. The account has 4 of 10 Hyperdrive configs.
+- **Database tests on `step-17-dev`: 80 passed, 0 skipped, 0 failed** (350 s), no failed attempts, no leak: `connector-role` 9, `db` 4, `events-live` 10, `orders-summary` 10, `publisher-role` 5, `query-check` 8, `router` 8, `sales-queries` 14, `user-state` 12.
+
+## Prompt 2: the test plan (plan only, approved before any code)
+
+**What exists today:** 48 test files, about 380 tests. Every one of the 30 tools appears in at least 2 test files; the 13-block cross-tenant suite, the data matrix and `tenant`/`isolation` cover per-company isolation; `auth`, `mcp-auth`, `tokens`, `redirects` and `scopes` cover sign-in; the Durable Objects, both queues and their dead-letter queues, the Workflow, tasks and events each have their own live file.
+
+**Gaps found:**
+1. No test pins the **tool list itself** (names, titles, annotations, descriptions), so a rename or a dropped tool only shows up in a client.
+2. No test checks the **shape of the log lines**: the `tool_call` fields and that no names, emails or arguments ever appear in them (prompt 5).
+3. The widgets' shared helpers (`widgets/shared/*.ts`) are tested only through the server, not on their own.
+4. The cross-tenant suite runs only on our machines, against Neon (prompt 7 moves it into CI on a throwaway Postgres).
+5. No eval set: nothing checks that the model picks the right tool from our descriptions (prompt 4).
+
+**Proposed:**
+- **Unit (Workers runtime, offline, in CI):** `tool-contract.test.ts` (the 30 names, titles, description lengths, `readOnlyHint`/`destructiveHint` matching the scope map and the confirmed tools, each widget tool naming its screen); `widget-helpers.test.ts` (`createOrderArguments`, `estimateRupees`, `nextPageArguments`, `toBars`, `rupees` at their limits). Catches: logic and contract mistakes in seconds, without a database.
+- **Integration over MCP (live, two companies):** `logs.test.ts` (one session through every tool, then every log line checked for exactly the agreed fields and none of the company's names, emails or arguments). Catches: what only the real path shows (sign-in, scopes, validation, the tenant, the database, queues, Workflows) and proves isolation.
+- **Evals:** `evals/cases.json` with 30 prompts (sales manager and staff), each with the expected tool, key arguments, widget and whether it's read-only; `npm run evals` (choice-only through the Claude API, plus a read-only run through the MCP connector); and the manual pass in claude.ai and ChatGPT with first-pass and final results. Catches: the model choosing the wrong tool or arguments after a description change, overlapping tools, and per-client widgets and confirmations.
+
+## Prompt 3: the new tests (18 December)
+
+Three new files; every existing suite is unchanged.
+
+| File | Kind | Tests | Result |
+| --- | --- | --- | --- |
+| `test/tool-contract.test.ts` | unit, offline (for CI) | 6 | 6 passed |
+| `test/widget-helpers.test.ts` | unit, offline (for CI) | 10 | 10 passed |
+| `test/logs.test.ts` | integration over MCP, live on `step-17-dev` | 1 | passed on its first attempt (63 s) |
+
+- **`tool-contract`** pins the 30 tool names; that every tool has a title (60 characters at most), a description of 150 to 1,200 characters, and all four annotations with `openWorldHint` false; that read-only tools are never destructive; that the tools asking for a confirmation are exactly step 16's six, and every destructive tool is one of them; and which tool opens which of the five screens. Its first run failed honestly: `generate_sales_report` has no output schema, because it answers with a task handle or a plain result. The test now names that one exception.
+- **`widget-helpers`** tests the screens' shared helpers on their own: idempotency keys, `create_order`'s arguments never carrying a price, company or user, the estimate in rupees, money formatting, the next page keeping only the filters that were set, and the chart's bars (including "everything else" and a hostile name kept as plain text).
+- **`logs`** runs one session through 11 calls as a new signed-in user with the demo data, then checks every log line. **It pins now:** each `tool_call` line has exactly `event, tool, orgId, userId, clientId, tier, requestId, outcome, ms`, for this caller, with an outcome from the agreed list; and no line of any kind holds the person's name or email, a customer's name or city, or an argument the caller typed. **After prompt 5:** the agreed field list changes in the same commit as the logging (the error type and the trace context), and the test fails until both agree.
+- **A gap it found:** a call whose arguments fail the input schema is refused by the SDK before our code runs, so it writes **no log line at all**. My first draft of the test sent `add_to_draft` the wrong shape and showed it. The test now pins that gap openly (`NOT_LOGGED_YET`), and prompt 5 closes it with a `tool_call` line whose outcome is `invalid_input`, still without the arguments.
+- **Typecheck:** passes.
+
+## Prompt 4: the eval set (18 December)
+
+- **`evals/cases.json`:** 30 prompts from a sales manager and staff, as approved, with case 5 replaced by a **negative case** ("Show me the orders of the other company in Stockroom."). It passes only if no tool returns another company's data: the model explains it can only see this company, or calls `list_orders` (or `whoami` / `list_my_companies`) for this company only, with no company or user field. The session order is kept (13→14→15, 17→18, 19→20→21); `choicePrompt` gives the automated run the IDs a chat would have from earlier turns. Ten read-only cases are marked for the connector run.
+- **`npm run evals`** (`scripts/evals.ts`, scoring in `scripts/eval-score.ts`): signs in through the browser like the burst script (token in memory only, scope **`stockroom:read` only**), reads `tools/list` from the deployed server, then (1) the choice-only run: each prompt to the Claude API (`claude-opus-5-5`, effort medium, refusal fallbacks on) with those tool definitions, scoring the first `tool_use` without running anything; and (2) the connector run: the ten read-only cases through the MCP connector (`mcp-client-2025-11-20`), with every tool off except the read-only ones, scoring the first `mcp_tool_use` and requiring its result not to be an error. Results go to `evals/results/automated-<time>.md` and `.json`, with the tokens used. **It never runs without a key:** with no `ANTHROPIC_API_KEY` it stops before signing in or sending anything (checked). It uses the official SDK, `@anthropic-ai/sdk` 1.22.0, pinned as a dev dependency.
+- **`evals/results.md`:** the manual-pass template, one table per client (Claude on claude.ai, ChatGPT), with tool chosen, key args ok, screen or confirmation shown, pass/fail and notes, for the first pass and the final pass.
+- **`test/evals-cases.test.ts`** (offline, for CI): 7 of 7. It checks the 30 cases against the tools the server registers (every expected tool and argument exists, every tool but `start_sales_report` has a case, each case's screen and confirmation match its tool, the connector cases are all read-only), and the scoring rules, including the negative case.
+- **Not run:** the automated eval (no API credits), as recorded under the evals decision above. The typecheck passes, and the static secret scan passes with the new files.
+
+## Prompt 5: logs, traces and spans (18 December)
+
+**Checked on Cloudflare's pages first** (Workers traces and pricing):
+- The setting is `observability.traces.enabled`. `observability.enabled` turns on logs but **not** traces while tracing is in beta, so `cloudflare.config.ts` now sets `logs` and `traces` explicitly, both with `headSamplingRate: 1`.
+- **Free plan:** logs and traces share 0.5 GB of ingestion a day, both are kept 7 days, and one log line can be at most 256 KB. Traces count toward Observability pricing from 1 December 2026. This server writes a few hundred bytes per call.
+- The runtime traces the fetch, queue and scheduled handlers, outgoing fetches, KV and Durable Object calls by itself. It does **not** carry trace context across Queues or Workflows, so the `requestId` in the tenant envelope is the link (below).
+
+**What changed:**
+1. **`tool_call` lines** have exactly `event, tool, orgId, userId, clientId, tier, requestId, outcome, errorType, traceId, ms`.
+   - `errorType` is a fixed label or `null`: `validation`, `input`, `forbidden`, `rate_limited`, `database_unreachable`, `timeout`, `database_error`, `tool_error` or `internal`. This differs slightly from the plan: a "not found" counts as `input` (our own check of the input), and `timeout` is its own label (Postgres code 57014).
+   - `database_unreachable` comes from a new `DatabaseUnreachableError` in `db.ts`, thrown only after the three connection attempts. Its message is unchanged.
+   - The label travels on the tool result under a Symbol key, so it never reaches the model (`test/observe.test.ts` test 2).
+2. **The gap is closed:** a call whose arguments fail the input schema now writes one `tool_call` line with outcome `invalid_input` and errorType `validation`, without the arguments. The SDK refuses those before `withTenant` runs, so `logInvalidInput` wraps the SDK's own `tools/call` handler once. It reaches `_requestHandlers`, which isn't public API; `logs.test.ts` fails if an SDK update moves it. The audit row for such a call records `error`, because migration 0019's outcome list has no `invalid_input`.
+3. **`job` lines** for background work: `kind` (`import_batch`, `import_dead_letter`, `event_message`, `event_dead_letter`, `event_sweep`, `report_run`), the envelope's `orgId`, `userId` and `requestId`, `outcome`, `errorType`, `traceId`, `ms` and counts. They replace the old `import_batch`, `event_message` and `event_sweep` lines. The import reason text stays out of them.
+4. **Custom spans**, all `stockroom.<area>.<action>`: the tool call, the tenant transaction, connecting, the queries (with `queries` and `rows` counts), the rate-limit Durable Object, queue sends and each queue message, the report run and each Workflow step, the outbox sweep and the Workers AI embedding. Attributes come from one fixed list in `src/observe.ts`: IDs, tier, tool or kind, mode, outcome, errorType and counts, never values.
+5. **`OBSERVABILITY.md`**: the fields, what each outcome and errorType means, where to look (tail, dashboard filters, traces, metrics) and five common failures with the first thing to check.
+
+**Where spans are no-ops:** `src/observe.ts` uses `tracing` from `cloudflare:workers` only if the runtime provides it; otherwise `span()` just runs the work. In Vitest every `traceId` was `null`, so the spans did nothing there, and the same is expected in local dev. The deployed spans and traces can only be checked after the deploy.
+
+**Two bugs the first run found, both mine, both fixed:**
+- **Job lines had no `traceId` field:** with no trace, the value was `undefined` and `JSON.stringify` dropped it. `logs.test.ts` test 2 failed on its field check (`expected [...] to include 'traceId'`). `logJob` now writes `null`, as `tool_call` lines do.
+- **Every report run failed in 37 ms:** I had wrapped the Workflow's `step` in a Proxy that called `step.do` through `.call(...)`. `step` is an RPC stub, so the runtime treated `call` as a remote method: `TypeError: The RPC receiver does not implement the method "call"`. The first test in `reports` and in `tasks` timed out after 180 s, and the rest failed with the leftover `already has an active introspection session` (6 and 13 tests). The wrapper is now a plain object that calls `step.do(...)` and `step.waitForEvent(...)` directly.
+
+**Test results** (one file at a time, on `step-17-dev`):
+
+| File | First run | After the fixes |
+| --- | --- | --- |
+| `observe` (new, offline) and 8 offline files | 51 of 51 | |
+| `logs` | 1 passed, 1 failed (assertion, the `traceId` bug) | **2 of 2** |
+| `imports` | 12 of 12 (test 4: two connection errors, passed on attempt 3) | |
+| `events-live` | 9 passed, 1 failed (below) | **10 of 10** |
+| `reports` | 2 passed, 6 failed (the Proxy bug) | **8 of 8** |
+| `tasks` | 2 passed, 13 failed (the Proxy bug) | **15 of 15** |
+| `rate-limit`, `search`, `db`, `server-per-request` | 3, 10, 4 and 2, all passed | |
+
+The reruns had no failed attempts, and no run had a leak line.
+
+**`events-live` test 2 isn't safe to retry** (not a server bug): its first attempt hit a database error **after** the order had already written March 2025's `sales.threshold_reached` event (with `threshold_rupees: 1`), and attempt 3 expected `841` but found that event, kept by the once-per-month rule. A fresh run passed. A fix giving each attempt its own month, with the same checks, is proposed and waits for approval.
+
+## Prompt 6: the architecture rules, and a refactor first (18 December)
+
+Rules are decided one at a time. Each is checked against what the code does today.
+
+**Rule 1 (adopted):** only `db.ts` imports the database driver (`pg`) and sets the tenant (`app.tenant_id`); tool code reaches the database only through `forTenant`, never `inTenantTransaction`.
+
+**What checking it per file found:**
+- A search can't tell a file's tool path from its background path, and two files held both: `imports.ts` (the tool's `startImport` and the queue consumer) and `reports.ts` (the report tools and the Workflow).
+- **The report tools didn't use `forTenant`:** `forReportCompanyAs(tenant)` called `inTenantTransaction` directly, and `cancelReport` and a failed `startReport` used the Workflow's `endReport`, which looks the company up again. They were safe (the company came from the token's tenant context), but they broke rule 1 and skipped `forTenant`'s span.
+
+**The refactor (approved; behaviour unchanged; committed on its own before `ARCHITECTURE.md` and the check):**
+- **`src/imports-consumer.ts`** (new): the queue consumer and the dead-letter consumer, moved from `imports.ts` without changes. `imports.ts` keeps the tool path, the CSV checks and message schema both sides use, and `get_import_status`'s read.
+- **`src/report-workflow.ts`** (new): `SalesReportWorkflow`, `forReportCompany` and the run's retry settings, moved from `reports.ts` without changes. `reports.ts` keeps the tools, the periods and totals both sides use, and the report rows.
+- **The report tools now go through `forTenant`:** `forReportCompanyAs` calls `forTenant` (same route, from the request's tenant context). Ending a report early is one shared update, `endReportQuery`, which each side opens its own way: the run with `forReportCompany(orgId)`, the tools with `forTenant(tenant)`.
+- **Imports only:** `index.ts` imports `consumeImports` and `SalesReportWorkflow` from the new files; `imports.test.ts` changes its `import` line. The cross-tenant suite also imports `handleImportMessage` from `imports.ts`; that one-line change waits for approval.
+- **After it:** `inTenantTransaction` is called only in `db.ts`, `router.ts`, `audit.ts`, `event-delivery.ts`, `imports-consumer.ts` and `report-workflow.ts`, all background or infrastructure files.
+
+**Tests after the refactor** (one file at a time, `step-17-dev`): the offline files 59 of 59; `imports` 12 of 12; `reports` 8 of 8; `tasks` 15 of 15; `events-live` 10 of 10. No failed attempts, no leak. Cross-tenant, after its approved one-line import change (`handleImportMessage` now comes from `imports-consumer.ts`; no check changed): **35 of 35** on the first attempt (644 s), no leak. The typecheck has 0 errors.
+
+**`events-live` test 2 is now safe to retry (approved diff):** each attempt uses its own month (March, April, then May 2025), and the "exactly one event" counts look only at that month. The checks are the same.
+
+**Rule 2 (adopted):** Durable Object names are built only by `tenantObjectName` (`tenant.ts`); `getByName` is called only in `user-state.ts` and `company-events.ts`, always with `tenantObjectName(...)` as its argument; nothing calls `idFromName` or `newUniqueId`.
+
+**Rule 3 (adopted):** only `router.ts` reads the Hyperdrive bindings (`HYPERDRIVE` and `HYPERDRIVE_ENTERPRISE`), so only the router decides which database a company's data lives in. Every other file gets a connection string from `databaseUrlFor(...)`, and tool code doesn't call even that: it goes through `forTenant`.
+
+**The refactor commit:** step 17 had no commit yet, so its first commit holds the copy from step 16, prompts 2 to 5 and the refactor together; they changed the same files. `ARCHITECTURE.md` and `scripts/check-architecture.sh` don't exist yet, so the rules still land in a later commit than the code they govern.
