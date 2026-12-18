@@ -41,6 +41,14 @@ describe("confirmation building blocks (offline)", () => {
     await expect(codec.verify(sealed, ctxOf("B", "u1"))).rejects.toThrow();
     await expect(codec.verify(sealed.slice(0, -2) + (sealed.endsWith("AA") ? "BB" : "AA"), ctxOf("A", "u1"))).rejects.toThrow();
   });
+
+  it("3b. no tenant on the request: binding fails closed, so nothing is sealed or accepted (step 17, rule 4)", async () => {
+    const none = { http: { authInfo: { extra: {} } } } as never;
+    expect(() => bindOf(none)).toThrow(/No tenant context/);
+    expect(() => bindOf({} as never)).toThrow(/No tenant context/);
+    const codec = createRequestStateCodec<ConfirmPayload>({ key: KEY, ttlSeconds: 300, bind: bindOf });
+    await expect(codec.mint({ v: 1, tool: "t", argsHash: "h", summary: "s", nonce: "n" }, none)).rejects.toThrow();
+  });
 });
 
 // A second person in an existing company (as in isolation.test.ts), with the role chosen.

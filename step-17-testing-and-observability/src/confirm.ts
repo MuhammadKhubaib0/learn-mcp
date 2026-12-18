@@ -35,7 +35,7 @@
 import { env } from "cloudflare:workers";
 import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { TenantContext } from "./tenant";
+import { type TenantContext, tenantOf } from "./tenant";
 import { userState } from "./user-state";
 
 export const TTL_SECONDS = 300;
@@ -63,10 +63,15 @@ export type ConfirmPayload = {
   nonce: string;
 };
 
-/** The binding: the verified company, user and client of THIS request. */
+/**
+ * The binding: the verified company, user and client of THIS request. Step 17
+ * (ARCHITECTURE.md rule 4): it asks tenantOf, like every other handler, and so
+ * fails closed: a request with no tenant throws, so no confirmation is ever
+ * sealed for, or accepted from, an empty company and user.
+ */
 export function bindOf(ctx: ServerContext): string {
-  const tenant = (ctx.http?.authInfo?.extra as { tenant?: TenantContext } | undefined)?.tenant;
-  return JSON.stringify(["confirm", tenant?.orgId ?? "", tenant?.userId ?? "", tenant?.clientId ?? ""]);
+  const tenant = tenantOf(ctx);
+  return JSON.stringify(["confirm", tenant.orgId, tenant.userId, tenant.clientId]);
 }
 
 let built: ReturnType<typeof createRequestStateCodec<ConfirmPayload>> | undefined;

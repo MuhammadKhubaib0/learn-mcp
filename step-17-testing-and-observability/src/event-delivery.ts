@@ -230,9 +230,6 @@ export async function consumeEvents(batch: MessageBatch<unknown>): Promise<void>
 
 // ---- The safety net: one company, only when it has a pending mark ---------------
 
-/** How many times the safety net has looked in Neon, in this isolate. The idle test reads it. */
-export const sweepStats = { databaseChecks: 0 };
-
 /**
  * Publishes one company's events still unpublished after SWEEP_AFTER_SECONDS,
  * under that company's own tenant. Returns how many were unpublished when it
@@ -245,7 +242,6 @@ export async function sweepCompany(orgId: string): Promise<{ published: number; 
 }
 async function sweepOnce(orgId: string): Promise<{ published: number; stillUnpublished: number }> {
   const started = Date.now();
-  sweepStats.databaseChecks++;
   const rows = await asPublisher(orgId, "read", (q) =>
     q<{ event_id: string; due: boolean }>(`select event_id::text as event_id, occurred_at < now() - make_interval(secs => $2) as due
                                          from event_outbox where org_id = $1 and published_at is null

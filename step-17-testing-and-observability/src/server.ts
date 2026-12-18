@@ -242,16 +242,25 @@ function markUntrusted<R extends { isError?: boolean; content: Array<{ type: "te
  * tool_call log line when it finishes, whatever happened. If the handler throws
  * (a bug of ours), the model gets a plain error and the log gets the details.
  */
+/**
+ * Step 17 (ARCHITECTURE.md rule 6): the mark withTenant puts on the handler it
+ * returns, holding the tool's name. A Symbol key is never serialized and does
+ * nothing at run time; tool-contract.test.ts checks every registered tool's
+ * handler carries it with its own name, which the count check alone can't.
+ */
+export const WRAPPED_TOOL: unique symbol = Symbol("stockroom.withTenant");
+
 export function withTenant<A, R extends { isError?: boolean; content: Array<{ type: "text"; text: string }> }>(
   tool: string,
   handler: (args: A, tenant: TenantContext, ctx: ServerContext) => Promise<R>,
 ) {
-  return async (args: A, ctx: ServerContext): Promise<R | ReturnType<typeof toolError>> => {
+  const wrapped = async (args: A, ctx: ServerContext): Promise<R | ReturnType<typeof toolError>> => {
     const tenant = tenantOf(ctx);
     // Step 17: the whole call is one span; the database, Durable Object and
     // queue spans inside it nest under it.
     return span("tool", { tool, orgId: tenant.orgId, userId: tenant.userId, requestId: tenant.requestId, tier: tenant.tier }, () => runTool(args, ctx, tenant));
   };
+  return Object.assign(wrapped, { [WRAPPED_TOOL]: tool });
   async function runTool(args: A, ctx: ServerContext, tenant: TenantContext): Promise<R | ReturnType<typeof toolError>> {
     const started = Date.now();
     let outcome: Outcome = "threw";

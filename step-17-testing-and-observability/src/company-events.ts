@@ -255,7 +255,19 @@ export class CompanyEvents extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    if (!this.hasTables()) return;
+    await this.runAlarm();
+  }
+
+  /**
+   * The alarm's work. It returns what it did with Neon, so the idle test can
+   * check that a company with no pending mark never touches the database
+   * (step 17: this replaced a module-level counter; ARCHITECTURE.md rule 5).
+   * checkedDatabase is true whenever the safety net was run, even if Neon
+   * couldn't be reached; stillUnpublished is what sweepCompany returned.
+   */
+  async runAlarm(): Promise<{ checkedDatabase: boolean; stillUnpublished: number | null }> {
+    const result = { checkedDatabase: false, stillUnpublished: null as number | null };
+    if (!this.hasTables()) return result;
     const now = Date.now();
     const sql = this.ctx.storage.sql;
     // Point 7: Neon is looked at only when this company has a pending mark that is due.
@@ -264,9 +276,11 @@ export class CompanyEvents extends DurableObject<Env> {
       sql.exec("delete from pending");
       const orgId = sql.exec<{ org_id: string }>("select org_id from owner").toArray()[0]!.org_id;
       let again = false;
+      result.checkedDatabase = true;
       try {
         const { sweepCompany } = await import("./event-delivery");
-        again = (await sweepCompany(orgId)).stillUnpublished > 0;
+        result.stillUnpublished = (await sweepCompany(orgId)).stillUnpublished;
+        again = result.stillUnpublished > 0;
       } catch {
         again = true; // Neon unreachable: look again later, never lose the mark
       }
@@ -295,9 +309,10 @@ export class CompanyEvents extends DurableObject<Env> {
     if (left === 0) {
       await this.ctx.storage.deleteAll();
       this.ready = false;
-      return;
+      return result;
     }
     await this.scheduleAlarm();
+    return result;
   }
 }
 

@@ -13,7 +13,7 @@ import { LIVE_RETRY } from "./live-retry";
 import { asUser, callTool, modernRaw, callConfirmed } from "./mcp-client";
 import { type Connected, signUpAndConnect } from "./oauth";
 import { asOwner, copyDemoInto, deleteCompany, ownerLive, ownerRows } from "./owner-db";
-import { POLL_HORIZON_MAX_LAG_SECONDS, decodeCursor, handleEventMessage, pollEvents, sweepStats } from "../src/event-delivery";
+import { POLL_HORIZON_MAX_LAG_SECONDS, decodeCursor, handleEventMessage, pollEvents } from "../src/event-delivery";
 import { runInDurableObject } from "cloudflare:test";
 import type { CompanyEvents } from "../src/company-events";
 import { inTenantTransaction } from "../src/db";
@@ -297,18 +297,17 @@ describe.skipIf(!live)("events end to end (live, step-17-dev)", { timeout: 120_0
   });
 
   it("9. no cron: an idle company's alarm never touches the database; a pending one checks until nothing is unpublished", async () => {
+    // What the alarm did with Neon, from its own return value (no module-level counter).
     const fire = (orgId: string, dueNow: boolean) => runInDurableObject(companyEvents(orgId), async (instance: CompanyEvents, state) => {
       if (dueNow) state.storage.sql.exec("update pending set check_at = 0");
-      await instance.alarm();
+      return instance.runAlarm();
     });
 
     // Idle: a company with storage (a verified URL) but no pending mark.
     const idle = `idle-${crypto.randomUUID()}`;
     await companyEvents(idle).markVerified(idle, "someone", RECEIVER);
-    const before = sweepStats.databaseChecks;
-    await fire(idle, false);
-    await fire(idle, false);
-    expect(sweepStats.databaseChecks).toBe(before);
+    expect(await fire(idle, false)).toEqual({ checkedDatabase: false, stillUnpublished: null });
+    expect(await fire(idle, false)).toEqual({ checkedDatabase: false, stillUnpublished: null });
     expect(await companyEvents(idle).pendingCheckAt(idle)).toBeNull();
 
     // Pending: a write marks the company; the due alarm looks in Neon once.
@@ -322,18 +321,17 @@ describe.skipIf(!live)("events end to end (live, step-17-dev)", { timeout: 120_0
     await companyEvents(a.orgId).expectEvents(a.orgId);
     expect(await companyEvents(a.orgId).pendingCheckAt(a.orgId)).toBeGreaterThan(Date.now());
 
-    await fire(a.orgId, true);
-    expect(sweepStats.databaseChecks).toBe(before + 1);
+    const first = await fire(a.orgId, true);
+    expect(first.checkedDatabase).toBe(true);
+    expect(first.stillUnpublished).toBeGreaterThanOrEqual(1);
     // It re-sent the old event, and keeps the mark until the event is really published.
     expect(await companyEvents(a.orgId).pendingCheckAt(a.orgId)).not.toBeNull();
 
     await asOwner(a.orgId, (c) => c.query("update event_outbox set published_at = now() where org_id = $1 and event_id = $2::uuid", [a.orgId, old]));
-    await fire(a.orgId, true);
-    expect(sweepStats.databaseChecks).toBe(before + 2);
+    expect(await fire(a.orgId, true)).toEqual({ checkedDatabase: true, stillUnpublished: 0 });
     expect(await companyEvents(a.orgId).pendingCheckAt(a.orgId)).toBeNull(); // nothing unpublished: the mark is gone
 
     // And now A is idle too: no more database calls.
-    await fire(a.orgId, false);
-    expect(sweepStats.databaseChecks).toBe(before + 2);
+    expect(await fire(a.orgId, false)).toEqual({ checkedDatabase: false, stillUnpublished: null });
   });
 });

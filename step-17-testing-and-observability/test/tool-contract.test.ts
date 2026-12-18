@@ -10,12 +10,16 @@
 // - read-only tools are never destructive; every destructive tool asks for a
 //   confirmation (its input has confirmation_token), and the confirmed tools
 //   are exactly the six step 16 chose;
-// - each screen is linked from exactly the tools that should open it.
+// - each screen is linked from exactly the tools that should open it;
+// - every handler is withTenant(<its own name>) (ARCHITECTURE.md rule 6);
+// - no tool's input names a company or a user, and every input schema is
+//   strict (ARCHITECTURE.md rule 10; the live version is in tenant.test.ts).
 // It builds the server in the Workers runtime and reads what tools/list would
 // send, so it needs no database, no sign-in and no network.
 
 import { describe, expect, it } from "vitest";
-import { createServer } from "../src/server";
+import { z } from "zod";
+import { WRAPPED_TOOL, createServer } from "../src/server";
 import { WIDGET_URIS } from "../src/widgets";
 
 type Annotations = { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
@@ -28,6 +32,12 @@ type Tool = {
   _meta?: { ui?: { resourceUri?: string } };
 };
 const tools = () => Object.entries((createServer() as unknown as { _registeredTools: Record<string, Tool> })._registeredTools);
+// Each tool's registered input schema (the Zod object), as the SDK keeps it.
+const schemas = () => Object.entries((createServer() as unknown as { _registeredTools: Record<string, { inputSchema?: unknown }> })._registeredTools)
+  .map(([name, t]) => [name, t.inputSchema] as const);
+// The SDK keeps each tool's own handler on its registration.
+const handlers = () => Object.entries((createServer() as unknown as { _registeredTools: Record<string, { handler?: unknown }> })._registeredTools)
+  .map(([name, t]) => [name, t.handler] as const);
 
 // The tool list. Adding, renaming or removing a tool means changing this list
 // on purpose, and re-running the eval set (evals/) for the tools it touches.
@@ -110,5 +120,33 @@ describe("the tool contract (offline)", () => {
     const linked = Object.fromEntries(tools().filter(([, t]) => t._meta?.ui?.resourceUri).map(([n, t]) => [n, t._meta!.ui!.resourceUri]));
     expect(linked).toEqual(SCREENS);
     expect(new Set(Object.values(linked))).toEqual(new Set(Object.values(WIDGET_URIS)));
+  });
+
+  it("7. every registered tool's handler is a withTenant wrapper for that same tool (ARCHITECTURE.md rule 6)", () => {
+    // Closes the gap the count check leaves: one tool wrapped twice and another
+    // not at all would balance the counts, but not this.
+    const wrongOrMissing = handlers()
+      .map(([name, handler]) => [name, (handler as { [WRAPPED_TOOL]?: string } | undefined)?.[WRAPPED_TOOL]] as const)
+      .filter(([name, mark]) => mark !== name);
+    expect(wrongOrMissing, "tools whose handler isn't withTenant(<its own name>)").toEqual([]);
+    expect(handlers()).toHaveLength(TOOLS.length);
+  });
+
+  it("8. no tool's input names a company, tenant or user, and every input schema refuses unknown fields (ARCHITECTURE.md rule 10)", () => {
+    // The company and user come only from the verified token. This reads the
+    // schemas the server registers, so a field added through a shared or spread
+    // shape is caught too. tenant.test.ts checks the same through tools/list,
+    // live; this copy runs offline, in CI, on every push.
+    const named: string[] = [];
+    const notStrict: string[] = [];
+    for (const [name, t] of schemas()) {
+      if (!t) { notStrict.push(`${name} (no input schema)`); continue; }
+      const json = z.toJSONSchema(t as z.ZodType, { io: "input" }) as { properties?: Record<string, unknown>; additionalProperties?: unknown };
+      for (const field of Object.keys(json.properties ?? {})) if (/org|company|tenant|user/i.test(field)) named.push(`${name}.${field}`);
+      if (json.additionalProperties !== false) notStrict.push(name);
+    }
+    expect(named, "input fields naming a company, tenant or user").toEqual([]);
+    expect(notStrict, "input schemas that don't refuse unknown fields").toEqual([]);
+    expect(schemas()).toHaveLength(TOOLS.length);
   });
 });
