@@ -225,3 +225,28 @@ exit 1
 ```
 
 **Undone:** `src/server.ts` was restored from a copy saved before the edit; its SHA-256 matches the original (`dfd7961edd7bc3a3…`), no `DELIBERATE BREAK` line is left, the check passes again (exit 0), and the typecheck has 0 errors.
+
+## Prompt 7: CI (`.github/workflows/step-17-checks.yml`)
+
+It runs on every push and pull request that touches this step or the workflow. It needs `contents: read` only: **no secrets, and it never touches Neon or Cloudflare.**
+
+- **Job `offline`:** `npm ci`, `npm run typecheck`, `npm run check:architecture`, `npm run eval:retrieval:ci`, then every test file with no database (each live test skips).
+- **Job `database`** (runs only after `offline` passes): every test file again, the cross-tenant suite included, against a throwaway `pgvector/pgvector:pg18` service container. It then fails the job if any test was skipped, so a broken connection string can't turn the live tests into a quiet pass.
+
+**Matching Neon (checked read-only on both `step-17-dev` branches):**
+- `server_version` 18.7 and pgvector 0.8.7, so the image is `pg18` (not `pg17`, as my plan first said).
+- **Roles:** `neondb_owner` is not a superuser, but it has `BYPASSRLS`, `REPLICATION`, `CREATEROLE` and `CREATEDB`, and it is a member of `neon_superuser` (`nologin`, the same attributes). My plan first said the owner had no `BYPASSRLS`; that was wrong. The CI setup step creates exactly these two roles as the container's `postgres` superuser. Then the migrations, run as `neondb_owner`, create `stockroom_app`, `stockroom_publisher` and `stockroom_auditor` themselves, as on Neon.
+- **No test or migration runs as `postgres`**, because a superuser skips row-level security and a leak would pass.
+- **Two databases** (`stockroom` shared, `stockroom_enterprise` dedicated) stand in for `learn-mcp-2` and `learn-mcp-enterprise-2`. pgvector is created in each as `postgres`, so the migrations' `create extension if not exists vector` does nothing.
+- **Connection strings:** the job writes a `.dev.vars` with 4 localhost strings, because `vitest.config.ts` reads the two owner strings only from that file. The file is git-ignored and exists only on the runner. Its passwords (`ci-only-…`) belong to a container that is deleted after the run, so they aren't secrets.
+
+**What CI can't prove:** real `bge-m3` on Workers AI (CI uses the test embedder), real Hyperdrive (Miniflare's local Hyperdrive dials the string directly), Neon itself (compute wake-up, branch limits), Workers traces (a no-op under Vitest), and the clients (the manual eval pass).
+
+**The `database` job is proven only by its first run on GitHub.** There is no Docker on this machine, so I couldn't run the service container locally. The offline job's commands were run locally in Git Bash first (results below).
+
+**The offline job's commands, run locally in Git Bash** (2026-12-18, with `.dev.vars` moved aside, as on a fresh runner):
+- `npm run typecheck`: exit 0.
+- `npm run check:architecture`: all checks passed (45 source files in `src/`, 18 in `widgets/`).
+- `npm run eval:retrieval:ci`: baseline check passed (`test-hash-v1`: found 2, abstained 4).
+- **First try, every test file with no database: stopped, and replaced.** Some tests in `tenant.test.ts`, `company-admin.test.ts` and `sales-tools.test.ts` reach the business database (the tier lookup and membership) without a skip guard. With no database, each one waited on 3 connection attempts and then failed (`Could not reach the business database`). After about 20 minutes only 6 files had finished. No test was wrong; they are database tests. So the offline job uses an explicit list, as steps 11 to 16 do (their 15 files plus `tool-contract`, `widget-helpers`, `observe` and `evals-cases`), and the `database` job runs every file. No test was changed.
+- **The explicit list:** 19 files passed; 91 tests passed and 52 skipped (the live tests inside those files); no failed attempts; 223 s. The `UserState owner check failed` lines in its output are the owner guard refusing on purpose (`user-state.test.ts`), not errors.
