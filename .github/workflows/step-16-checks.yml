@@ -1,0 +1,77 @@
+# Step 16 (from step 15's): build (widgets AND skills), generate the Worker's
+# types with the Cloudflare CLI, typecheck, the retrieval question set, and the
+# tests that need no database, on every push and pull request that touches the
+# step. Needs no Cloudflare login, no database and no secrets:
+# - step 14 builds with the Cloudflare CLI (cf) and Cloudflare's Vite plugin,
+#   so `npm run typecheck` runs `cf workers types` to write .cloudflare/types
+#   (git-ignored) from cloudflare.config.ts. That reads only the config, not an
+#   account, so it needs no login;
+# - the retrieval set uses the deterministic test embedder, and fails the build
+#   if "found in top 3" or "abstained correctly" drops below evals/baseline.json
+#   (book lesson 19.16);
+# - the tests run in workerd with SQLite-backed Durable Objects. Without
+#   .dev.vars the Hyperdrive bindings get a placeholder that is never dialled
+#   (vitest.config.ts), and every live test skips.
+name: step-16 checks
+
+on:
+  push:
+    paths:
+      - "step-16-security-hardening/**"
+      - ".github/workflows/step-16-checks.yml"
+  pull_request:
+    paths:
+      - "step-16-security-hardening/**"
+      - ".github/workflows/step-16-checks.yml"
+
+# Read the code, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-16-security-hardening
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # cf 1.1 needs Node ^22.23, ^24.22 or ^26.12; "24" takes the newest 24.x.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-16-security-hardening/package-lock.json
+      - run: npm ci
+      # npm run typecheck = build (widgets + skills, both git-ignored), then
+      # cf workers types, tsc and tsc -p widgets.
+      - name: Build, generate types and typecheck
+        run: npm run typecheck
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci
+      # Step 11: per-person objects, the owner guard, drafts, the rate limit
+      # with 21 truly simultaneous calls, and the clean-up alarm.
+      # Step 12: the import's offline checks (CSV limits, row checks, the order
+      # key, a foreign message acked without writing).
+      # Step 13: the report Workflow's params schema and merging pages.
+      # Step 14: the report period rules (tasks.test.ts test 1).
+      # Step 15: the two event definitions and their payload schemas
+      # (events.test.ts), and the webhook rules (webhooks.test.ts): the callback
+      # URL checks with a stubbed DNS, the whsec_ secret rules, and the signature
+      # against the Standard Webhooks reference example.
+      # Step 16: the scope map and the fail-closed gate, the 413 body cap and
+      # the insufficient-scope challenge (scopes.test.ts); bounded inputs and no
+      # user or company ID field in any tool (inputs.test.ts); the 80-character
+      # name rules (names.test.ts); the sealed request-state codec and the
+      # confirmation form rules (confirm.test.ts); the secrets scan of every
+      # source, test, script, migration and config file (secrets.test.ts);
+      # tokens for another audience, issuer or key, expired or tampered
+      # (tokens.test.ts); redirect checks (redirects.test.ts); the read limits
+      # and the per-IP sign-in and registration limits (limits.test.ts); and
+      # the untrusted-text map (injection.test.ts).
+      # Every /mcp test needs Neon, even to list tools, so the live parts of
+      # these files, the audit log, the publisher role and cross-tenant
+      # block 13 run on our machines before every deploy, not here.
+      - name: Durable Object, import, report, task, event, webhook and security tests (no database)
+        run: npx vitest run test/user-state.test.ts test/imports.test.ts test/reports.test.ts test/tasks.test.ts test/events.test.ts test/webhooks.test.ts test/scopes.test.ts test/inputs.test.ts test/names.test.ts test/confirm.test.ts test/secrets.test.ts test/tokens.test.ts test/redirects.test.ts test/limits.test.ts test/injection.test.ts --silent=false

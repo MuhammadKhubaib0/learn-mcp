@@ -235,10 +235,14 @@ Filled in by prompts 3 to 7.
 
 ### Which scope mode is live, and why
 
-**Live: `SCOPE_ENFORCEMENT = "report"`** (`cloudflare.config.ts`).
-- **In report mode,** a call whose token lacks the needed scope is logged as `scope_missing` (method, tool and scope names only) and **still runs**.
-- **Why report first:** tokens issued before these scopes existed don't carry them. Claude and ChatGPT asked only for `openid profile email offline_access` when they registered on step 15, because that was all the server advertised. They have to reconnect to step 16 and ask for the new scopes. Enforcing before that would refuse every call.
-- **When it switches to enforce:** after the deploy, once Claude and ChatGPT have both connected to step 16 and their consents in the deployed D1 show `stockroom:read stockroom:write stockroom:admin`, with no `scope_missing` in the logs from their calls. That's a separate, shown change: `"report"` becomes `"enforce"`.
+**Live: `SCOPE_ENFORCEMENT = "enforce"`** (`cloudflare.config.ts`, deployed 18 December, version `db6b6338`).
+- **In enforce mode,** a call whose token lacks the needed scope is refused with **403** `insufficient_scope`, naming the scope, so the client can ask again.
+- **Why it started in report mode:** tokens issued before these scopes existed didn't carry them. In report mode a missing scope was only logged as `scope_missing` and the call still ran, so no client broke while they reconnected.
+- **Why enforce is now safe, all checked on the deployed step 16:**
+  1. **Both clients were granted all three scopes.** The consent records in the deployed D1 show `stockroom:read`, `stockroom:write` and `stockroom:admin` for Claude (owner-a) and ChatGPT (owner-b).
+  2. **No `scope_missing` in report mode:** a live tail of 17 tool calls from both clients (reads, the audit log, search, a draft and `clear_draft`) had none.
+  3. **Live read and write calls work under enforce:** after the switch, `list_orders` and `add_to_draft` in each client returned ok, with 0 `insufficient_scope` lines and only 200 responses in the tail.
+- **Going back:** setting `"report"` and redeploying turns refusals back into log lines, if a client ever loses a scope.
 - **The tests run in enforce mode** (`vitest.config.ts`), so the stricter behaviour is what CI proves.
 - **Any value other than exactly `"report"` counts as `"enforce"`,** so a typo can't turn the gate off.
 

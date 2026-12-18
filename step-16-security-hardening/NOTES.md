@@ -1,6 +1,8 @@
 # Step 16 notes: Security Hardening for MCP Servers
 
-**Live server:** not deployed yet.
+**Live server:** https://learn-mcp-step-16.kmtmf54mvm.workers.dev/mcp
+
+**Defence video:** not needed, step 16 is not a milestone.
 
 ## Setup: step 16 as its own step
 
@@ -269,3 +271,135 @@ With these, every file of the full suite has passed on this code.
 **Graded branches:** `db:migrate:all:step-16` applied **0018 and 0019** to learn-mcp-2 `step-16` (`ep-nameless-meadow`) and learn-mcp-enterprise-2 `step-16` (`ep-flat-tooth`): "Every tenant database (2) has every migration". A read-only check on both: 19 migrations, both roles (`stockroom_publisher`, `stockroom_auditor`), `audit_log` with forced row-level security and its 2 policies.
 
 **Step 16 is ready to deploy** (not deployed).
+
+## Deploy (18 December)
+
+**Live URL:** https://learn-mcp-step-16.kmtmf54mvm.workers.dev/mcp (version `c70150e0-518e-4324-89a0-cc055cc496b3`, account `e1139bdd…`, profile `step16`).
+
+- `cf auth whoami --profile step16` showed only `e1139bddde18b3535808eb87e70ed2db` before deploying.
+- Deployed with `--secrets-file .dev.vars.deploy` (both `BETTER_AUTH_SECRET` and `REQUEST_STATE_SECRET`, 43 characters each, never printed). The file was deleted straight after.
+- Upload 5,589 KiB (1,398 KiB gzipped), Worker startup 187 ms. Durable Objects `CompanyEvents` and `UserState` created on this account.
+- **The rate-limit bindings were accepted on the free plan:** `AUTH_LIMIT` (10 requests/60 s) and `REGISTER_LIMIT` (5 requests/60 s) are listed as Rate Limit bindings.
+- `SCOPE_ENFORCEMENT` is `report` until both clients have reconnected with the new scopes.
+- `POST /mcp` without a token: **401**, with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`.
+- Protected-resource and authorization-server metadata both advertise `stockroom:read`, `stockroom:write` and `stockroom:admin`; PKCE `S256`; dynamic registration on.
+
+## Companies, seeding and scopes (18 December)
+
+| | Company A | Company B |
+| --- | --- | --- |
+| Org ID | `PAlhGSCOgImOmHNTmoEVazNTYGTHkUy9` | `IxPJWss1Pi9Wg5clIVlGTgLP0BUbPh0F` |
+| Owner | owner-a@example.com (admin), Claude (web) | owner-b@example.com (admin), ChatGPT |
+| Tier | shared (learn-mcp-2 `step-16`) | dedicated (learn-mcp-enterprise-2 `step-16`) |
+
+**Memberships** (deployed D1, read-only): 2 users, 2 companies, 2 memberships, 0 invitations; each owner is admin of their own company only.
+
+**Loaded, in order:**
+1. A on shared `step-16`: 355 staging rows, 5 categories, 13 customers, 14 products, 141 orders, 368 order items; standard policies (3 documents, 16 passages) and 14 product embeddings.
+2. B on enterprise `step-16`: the same sales data; premium policies (3 documents, 14 passages) and 14 product embeddings.
+3. B set to `dedicated` (`HYPERDRIVE_ENTERPRISE`, "Enterprise test company, its own database (step 16)"), after its data. `npm.cmd` split the quoted reason, so I ran `scripts/set-tier.ts` with node directly.
+
+**Row check** (read-only, all 20 tables with `org_id`):
+
+| Branch | Company A | Company B |
+| --- | --- | --- |
+| Shared `step-16` (`ep-nameless-meadow`) | 916 | 3: its `tenants` catalog row, and 2 audit rows (`events/list`, `whoami`) from ChatGPT's first calls while B was still shared. They hold only IDs, the action and the outcome, and the 90-day rule keeps them. |
+| Enterprise `step-16` (`ep-flat-tooth`) | 0 | 913 |
+
+**Scopes** (deployed D1, read-only, names only):
+
+| Client | Registered scopes | Consent granted |
+| --- | --- | --- |
+| Claude (two registrations, `client_secret_post`) | openid, profile, email, offline_access, `stockroom:read`, `stockroom:write`, `stockroom:admin` | owner-a: `stockroom:read`, `stockroom:write`, `stockroom:admin`, offline_access |
+| ChatGPT (`none`, public client) | the same seven | owner-b: openid, email, offline_access, profile, `stockroom:read`, `stockroom:write`, `stockroom:admin` |
+
+Both clients asked for and were granted all three Stockroom scopes. Access tokens are signed JWTs and aren't stored, so the consent is the record of what they carry.
+
+The consent screens weren't screenshotted, so the scopes are proven by these consent records in the deployed D1, not by a screenshot.
+
+**`scope_missing` in the logs: not checked yet.** `cf o11y telemetry query` returned `400 Bad Request` for every query I tried, so I couldn't read the logs this way. The plan is a live tail during the next calls in each client.
+
+## Live tests (18 December)
+
+**Calls:** both clients made read, audit, search, draft and `clear_draft` calls. A live tail (`cf observability tail --profile step16`) ran throughout, and the audit log on each company's own database matches it call for call:
+
+| Time (UTC) | Company | Tool | Outcome |
+| --- | --- | --- | --- |
+| 10:45:30 | A (Claude, shared) | `list_orders` | ok |
+| 10:45:54 | A | `get_audit_log` | ok |
+| 10:46:19 | A | `search_sales_policy` | ok |
+| 10:46:41 | A | `add_to_draft` | ok |
+| 10:47:14 → 10:48:13 | A | `clear_draft` | `input_required`, refused, `input_required`, refused, `input_required`, **ok** |
+| 10:48:45 | B (ChatGPT, dedicated) | `list_orders` | ok |
+| 10:49:10 | B | `get_audit_log` | ok |
+| 10:49:31 | B | `search_sales_policy` | ok |
+| 10:49:57 | B | `find_products` | ok |
+| 10:50:01 | B | `add_to_draft` | ok |
+| 10:50:22 → 10:50:45 | B | `clear_draft` | refused (the fallback's first call: summary and token), then **ok** |
+
+**Scopes in the logs:** 17 tool calls, **0 `scope_missing` and 0 `insufficient_scope` lines**, so in report mode neither client's token was missing a scope for anything it called.
+
+**Confirmations, live:**
+- **Claude (web) declared elicitation.** `clear_draft` answered `input_required` with a sealed `requestState`, Claude showed the form, and only the round where "CLEAR" was typed cleared the draft. Two earlier rounds ended refused with nothing changed; the log records only the outcome, not which refusal (declined or cancelled, typed text didn't match, or no answer), so the reason isn't proven.
+- **ChatGPT used the two-call fallback.** The first call changed nothing and returned the summary and a `confirmation_token`; ChatGPT asked for "CLEAR" in the chat, and the second call with the token and the typed text cleared the draft.
+
+**Screenshots:** `screenshots/claude-1.png` to `claude-6.png` and `screenshots/chatgpt-1.png` to `chatgpt-6.png`.
+
+## Scope enforcement is live (18 December)
+
+`SCOPE_ENFORCEMENT` changed from `"report"` to `"enforce"` in `cloudflare.config.ts`, and step 16 was redeployed with `--profile step16` and no secrets file (version `db6b6338-3208-4e00-8da4-a9b5b381328c`).
+- `cf workers secrets list` still shows `BETTER_AUTH_SECRET` and `REQUEST_STATE_SECRET`.
+- `/mcp` without a token still returns **401**.
+
+**Why enforce is safe:** both clients were granted all three Stockroom scopes (the consent records in D1), report mode logged no `scope_missing` across 17 live calls, and live calls work under enforce:
+
+| Time (UTC) | Company | Tool | Outcome |
+| --- | --- | --- | --- |
+| 11:55:53 | A (Claude) | `list_orders` | ok |
+| 11:56:40 | A | `add_to_draft` | ok |
+| 11:58:28 | B (ChatGPT) | `list_orders` | ok |
+| 11:58:57 | B | `add_to_draft` | ok |
+
+The tail saw 24 events, **0 `insufficient_scope`**, 0 `scope_missing`, and only HTTP 200 responses.
+
+**A first attempt reached nothing:** in the first round after the switch, the tail and the audit log showed no calls at all. I proved the tail worked by sending three tokenless requests (all seen, all 401). The calls were redone in new chats with only the step 16 connector on, and those are the results above.
+
+## Screenshots
+
+- `claude.png` and `chatgpt.png` in the step folder.
+- `screenshots/claude-1-whoami.png`, `claude-2-orders.png`, `claude-3-audit.png`, `claude-4-search.png`, `claude-5-draft.png`, `claude-6-clear-draft.png`, `claude-7-enforce-read.png`, `claude-8-enforce-write.png`.
+- `screenshots/chatgpt-1-whoami.png`, `chatgpt-2-orders.png`, `chatgpt-3-audit.png`, `chatgpt-4-search.png`, `chatgpt-5-draft.png`, `chatgpt-6-clear-confirm.png`, `chatgpt-7-enforce-read.png`, `chatgpt-8-enforce-write.png`.
+
+## CI: `.github/workflows/step-16-checks.yml`
+
+Step 15's workflow pointed at `step-16-security-hardening`, with step 16's offline checks added: `scopes`, `inputs`, `names`, `confirm`, `secrets`, `tokens`, `redirects`, `limits` and `injection`. `audit` and `publisher-role` are left out because every test in them needs Neon.
+
+**Checked in a clean copy** (no env files, no `node_modules`, no Cloudflare login): `npm ci`, the build and typecheck, and the retrieval set ("Baseline check passed") all succeeded. The tests gave **61 passed, 0 failed**, with the live parts skipped as intended:
+
+| File | Passed | Skipped |
+| --- | --- | --- |
+| `user-state` | 12 | 0 |
+| `scopes` | 10 | 3 |
+| `limits` | 6 | 0 |
+| `webhooks` | 6 | 0 |
+| `redirects` | 5 | 0 |
+| `events` | 4 | 0 |
+| `confirm` | 3 | 9 |
+| `imports` | 3 | 9 |
+| `inputs` | 3 | 0 |
+| `names` | 3 | 0 |
+| `reports` | 2 | 6 |
+| `injection` | 1 | 2 |
+| `secrets` | 1 | 1 |
+| `tasks` | 1 | 14 |
+| `tokens` | 1 | 8 |
+
+The copy is deleted.
+
+## Reflection
+
+**What I learned.** Security is a list of real risks, each with a fix and a test that proves it. I wrote a threat model and fixed its top risks: per-tool scopes that fail closed, token checks for audience, issuer and expiry, sealed single-use confirmations for actions that can't be undone, untrusted text marked as data, least-privilege database roles for background jobs, rate limits and an audit log. I learned that two guards are better than one: the scope says what the app may do for me, and my role in the company says what I may do.
+
+**What was hard and how I got past it.** Several things I assumed turned out wrong when we tested them: that requireScopes didn't work behind our transport, and that the database owner couldn't delete audit rows. Testing each claim before trusting it fixed both. My home network also kept breaking the tests until I set my Wi-Fi's DNS to 1.1.1.1. And the free plans ran out of room, so step 16 runs on a third Cloudflare account and a new Neon project.
+
+**What I will learn next on my own.** Client ID Metadata Documents instead of open client registration, and how to close the DNS rebinding gap for outbound requests.

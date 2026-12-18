@@ -80,7 +80,7 @@ export default defineConfig({
 			// insufficient_scope. Report first: tokens issued before the scopes
 			// existed don't carry them, so Claude and ChatGPT must reconnect. Switch
 			// to "enforce" once both clients' new tokens show all three scopes.
-			SCOPE_ENFORCEMENT: bindings.text("report"),
+			SCOPE_ENFORCEMENT: bindings.text("enforce"),
 			// Required, never stored here: you set it yourself with
 			// `npx cf workers secrets update BETTER_AUTH_SECRET` (and .dev.vars locally).
 			BETTER_AUTH_SECRET: bindings.secret(),
