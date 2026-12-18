@@ -172,3 +172,56 @@ Rules are decided one at a time. Each is checked against what the code does toda
 **Rule 3 (adopted):** only `router.ts` reads the Hyperdrive bindings (`HYPERDRIVE` and `HYPERDRIVE_ENTERPRISE`), so only the router decides which database a company's data lives in. Every other file gets a connection string from `databaseUrlFor(...)`, and tool code doesn't call even that: it goes through `forTenant`.
 
 **The refactor commit:** step 17 had no commit yet, so its first commit holds the copy from step 16, prompts 2 to 5 and the refactor together; they changed the same files. `ARCHITECTURE.md` and `scripts/check-architecture.sh` don't exist yet, so the rules still land in a later commit than the code they govern.
+
+**Rule 4 (adopted):** only `tenant.ts` reads the request's auth info (`ctx.http.authInfo`); every handler learns who it acts for from `tenantOf(ctx)`.
+- **The one exception today was fixed first, as its own commit:** `confirm.ts`'s `bindOf` (which ties a sealed confirmation to the caller) read `authInfo` itself and, with no tenant, would have bound to empty IDs. It now calls `tenantOf(ctx)`, so it fails closed: a request with no tenant throws, and nothing is sealed or accepted. New test `confirm.test.ts` 3b proves it.
+- **Tests:** the typecheck has 0 errors; `confirm.test.ts` passed **13 of 13** (12 before, plus 3b).
+- **Cross-tenant on a slow network: 32 passed, 3 failed, all timeouts, no assertion, no leak** (1,428 s, against 644 s on the same code before the change). The three tests that failed all attempts: "B's idempotency key, sent by A…" (30 s), "B's list cursor is refused for A" (15 s) and "A's own task holds only A's data…" (120 s, plus the leftover introspection session). Two more passed on retry. There were 17 `neon_connect_failed` lines, most at the 12 s connect timeout. None of these tests seals or checks a confirmation, which is the only thing `bindOf` does. Right after, `select 1` took 170–1,915 ms on both dev branches (about 103 ms when the suite last passed), and pings to 1.1.1.1 ranged from 8 to 355 ms. So the run doesn't count as green: cross-tenant is rerun once the network is steady.
+
+**Rule 5 (adopted):** no request or company data is kept in a Worker's memory between requests.
+- **The two module-level `let`s allowed, and why they hold no company data:**
+  - `confirm.ts`'s `built`: the confirmation codec, built once from the `REQUEST_STATE_SECRET` secret. It is the same for every company and user; who a confirmation belongs to is bound into each sealed state per request (`bindOf`), never stored in the codec.
+  - `events.ts`'s `listed`: the fixed list of event definitions (names, schemas, descriptions), built from constants on first use. It has no company in it.
+- **Removed instead of allowed:** `event-delivery.ts`'s `sweepStats`, a module-level counter the idle test read. The company's alarm work is now `CompanyEvents.runAlarm()`, which returns `{ checkedDatabase, stillUnpublished }` (what `sweepCompany` returned); `alarm()` just calls it. `events-live.test.ts` test 9 now reads that return value: an idle company returns `{ checkedDatabase: false }` every time, a due pending mark checks Neon and finds at least one event still unpublished, then `{ checkedDatabase: true, stillUnpublished: 0 }`, then idle again. These are the same checks the counter made. This goes in the same pre-rules commit as the `bindOf` fix.
+- **Tests:** typecheck 0 errors; `events` and `webhooks` (offline) 10 of 10; `events-live` **10 of 10** (165 s, no failed attempts).
+
+**Rule 6 (adopted):** every tool is registered in `server.ts`, and every handler is wrapped in `withTenant(...)` (which gives the call its tenant from the token, the per-user rate limit, the untrusted-text marking, the `tool_call` log line and the audit row). Today: 30 registrations and 30 `withTenant("…")` wraps, all in `server.ts`.
+- **Its limit, to be written in `ARCHITECTURE.md`:** the check compares counts, so one tool wrapped twice and another not at all would still balance.
+- **No test closes that gap today:** `logs.test.ts` calls 9 of the 30 tools, and `tool-contract.test.ts` checks every tool's metadata but never its handler. A small offline test is proposed (a mark on each `withTenant` wrapper, checked for every registered tool).
+- **The gap is closed by a test (approved, in the pre-rules commit):** `withTenant` now marks the function it returns with a Symbol-keyed property holding the tool's name (`WRAPPED_TOOL` in `server.ts`; never serialized, no effect at run time). New `tool-contract.test.ts` test 7 checks that **every** registered tool's handler carries the mark with its own name. All 30 do, `generate_sales_report` and the `registerAppTool` tools included: `tool-contract` **7 of 7**; the offline files that run handlers (`scopes`, `inputs`, `injection`, `limits`, `widgets`) **31 of 31**; typecheck 0 errors.
+
+**Rule 7 (adopted):** widget source never writes HTML from data, and never runs code from a string: no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `dangerouslySetInnerHTML`, `eval(` or `new Function(` anywhere in `widgets/` (`widgets/dist` excluded). Today there are none in the 5 widgets, `widgets/shared` or `widgets/preview`. Widgets show text from the database and CSV imports, which may hold markup or an injected instruction; React's text rendering escapes it, and these don't.
+
+**Rule 8 (adopted):** only `settings.ts` touches Workers KV (`env.SETTINGS`), and every key it uses is built by `tenantKey(...)` (through `settingsKey(tenant)`, giving `org:<orgId>:settings`). Today its 4 calls (`get`, `put`, two `delete`s) are all there. **Its limit, to be written in `ARCHITECTURE.md`:** a search can't prove a `key` variable came from `settingsKey`; the check looks for `settingsKey(` or `tenantKey(` on each KV call's line or the line before it.
+
+**Rule 9 (adopted):** each Worker secret is read in exactly one module, and `env` is never read by a computed name. `BETTER_AUTH_SECRET` is read only in `auth.ts` (through `requireStrongSecret`), `REQUEST_STATE_SECRET` only in `confirm.ts` (through `requireStateSecret`); nothing copies, spreads or loops over `env`. The one named allowed computed read is `env[binding]` in `index.ts`, which picks a sign-in rate-limit binding from the fixed `AUTH_LIMITED` table, never from a request value. `secrets.test.ts` checks that no secret's value reaches code, logs, errors or tool results; this rule governs who may read one.
+
+**Rule 10 (adopted, as a test):** no tool's input names a company or a user, and every input schema is strict. New offline `tool-contract.test.ts` test 8 (in the pre-rules commit) reads the registered schemas: a probe confirmed it sees 30 tools, 64 input fields and 30 strict schemas. `tool-contract` **8 of 8**. The script only checks that test 8 exists.
+
+**`ARCHITECTURE.md` and `scripts/check-architecture.sh` are written** (for their own commit, after the pre-rules commit), with `npm run check:architecture`. The script fails when a folder or file it reads is missing or holds no source, or when a search errors. Its top comment says what it can't catch.
+
+**First runs:**
+- Rule 3's first search (the word `HYPERDRIVE`) was too broad: it flagged an error message in `db.ts` and a trailing comment in `tenant.ts`. It now matches reads only: `env.HYPERDRIVE…`, or the binding's name as a string.
+- **Rule 9 has a real breach the proposal missed:** `router.ts:86` reads `env` by a computed name, `(env as unknown as Record<string, unknown>)[route.database]`, to reach a dedicated company's own Hyperdrive binding. The first search (`env[`) missed it because of the cast; the search now also matches `(env as ...)[`. That run: every check passed but this one.
+
+**Rule 9's second named case (decided: the rule was too broad, the code is right; no code change):** `router.ts`'s catalog-driven lookup, `(env as unknown as Record<string, unknown>)[route.database]`, is allowed on that exact line only. `ARCHITECTURE.md` says why it's safe (the name comes from the tenants catalog, never a request; it must match `^HYPERDRIVE_[A-Z0-9_]{1,40}$`; the result must be a Hyperdrive binding) and why we keep it (step 7: a new enterprise database needs only config and a catalog row, no code change). The script allows that text only in `src/router.ts`, and `env[binding]` only as `await env[binding].limit(` in `src/index.ts`.
+
+**The check on the unchanged code:** all 22 checks `ok`, exit 0 ("All architecture checks passed (45 source files in src/, 18 in widgets/).").
+
+**The deliberate break (prompt 6's proof that the check works):** one line added to `src/server.ts`, right after its `./db` import:
+
+```ts
+import { Client } from "pg"; // DELIBERATE BREAK (step 17): a tool file importing the database driver
+```
+
+The check's output, exactly as printed (the 21 other lines were `ok`, as above):
+
+```
+FAIL  rule 1: only src/db.ts imports the database driver (pg)
+        src/server.ts:56:import { Client } from "pg"; // DELIBERATE BREAK (step 17): a tool file importing the database driver
+...
+1 check(s) failed. See ARCHITECTURE.md for each rule and how to change one.
+exit 1
+```
+
+**Undone:** `src/server.ts` was restored from a copy saved before the edit; its SHA-256 matches the original (`dfd7961edd7bc3a3…`), no `DELIBERATE BREAK` line is left, the check passes again (exit 0), and the typecheck has 0 errors.
