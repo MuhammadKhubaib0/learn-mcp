@@ -250,3 +250,29 @@ It runs on every push and pull request that touches this step or the workflow. I
 - `npm run eval:retrieval:ci`: baseline check passed (`test-hash-v1`: found 2, abstained 4).
 - **First try, every test file with no database: stopped, and replaced.** Some tests in `tenant.test.ts`, `company-admin.test.ts` and `sales-tools.test.ts` reach the business database (the tier lookup and membership) without a skip guard. With no database, each one waited on 3 connection attempts and then failed (`Could not reach the business database`). After about 20 minutes only 6 files had finished. No test was wrong; they are database tests. So the offline job uses an explicit list, as steps 11 to 16 do (their 15 files plus `tool-contract`, `widget-helpers`, `observe` and `evals-cases`), and the `database` job runs every file. No test was changed.
 - **The explicit list:** 19 files passed; 91 tests passed and 52 skipped (the live tests inside those files); no failed attempts; 223 s. The `UserState owner check failed` lines in its output are the owner guard refusing on purpose (`user-state.test.ts`), not errors.
+
+**First CI run** (run 50367008551, commit `2bada2e`): `offline` passed. `database` failed at step 11, "All tests, with the database", with **12 failed, 439 passed (451), in 2 of 49 files**. Every step before it passed: Neon's roles, both databases, pgvector, migrations 0001 to 0019 on both, and the connector password. So the setup works on Postgres 18.
+
+- **Cause: the server's own per-user rate limits**, not a leak and not the database. Each test file signs a few people in once and then calls the server many times as each of them. On Neon every call took a second or more, so no one reached the limits. On localhost Postgres the calls take milliseconds, so the same person reached **20 writes a minute** (`-32029`, "This call did nothing") or the **`poll` bucket's 12 `tasks/get` a minute** within seconds. Each retry then added more calls in the same minute.
+- **The failures:**
+  - `tasks.test.ts` 12 and 13: `tasks/get` result `undefined`. The log doesn't print the error; it's inferred to be the poll limit, and the rerun below confirms it, with no limited calls left.
+  - `tasks.test.ts` 14: `-32029`.
+  - `tasks.test.ts` 15 and 16: `already has an active introspection session`, left over from 14's retries.
+  - `cross-tenant` blocks 10, 11 and 12: 7 tests got `-32029`, or a missing cursor because the call was limited.
+- **No assertion showed B's data.** The limit refused A before the tenant check, so those cross-tenant checks hadn't run at all.
+- **How the log was read:** `gh` isn't installed and the log API needs a sign-in, so Khubaib signed in to GitHub in the browser pane, and the job's raw log was read there.
+
+**Fix (test-only, approved; no assertion and no server code changed):** new `test/rate-limit-reset.ts` (`resetRateLimits(...people)`). It empties the `write_calls` and `read_calls` tables in each person's `UserState` object through `runInDurableObject`. It's called at the end of `tasks.test.ts`'s existing `beforeEach` (for `a` and `member`), and in a new `beforeEach` in `cross-tenant.test.ts` (for `co.a` and `co.b`). So each test starts with an empty rate-limit window, as each already starts with no open report. The limits themselves stay proven by `rate-limit.test.ts` (including its 21 truly simultaneous calls), and no test relied on calls adding up across tests.
+
+**Local checks after the fix** (2026-12-19, `step-17-dev`):
+
+| Check | Result |
+|---|---|
+| `tasks.test.ts` | **15/15**, 356 s |
+| `cross-tenant.test.ts` | **35/35**, 527 s |
+| Both live files | no failed attempts, no `neon_connect_failed`, no `"outcome":"limited"` lines |
+| `npm run typecheck` | exit 0 |
+| Architecture check | all passed |
+| Offline list (no `.dev.vars`) | 19 files, 91 passed, 52 skipped, no failed attempts |
+
+This cross-tenant run was clean, with no connection errors, on a steady network.

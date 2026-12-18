@@ -46,6 +46,7 @@ import { type Connected, connect, signUpAndConnect } from "./oauth";
 import { asOwner, copyDemoInto, deleteCompany, ownerLive, ownerRows } from "./owner-db";
 import { REFUSED, monthsOf, periodMonths, periodOfYear, recordApproval, recordConfirmation, sendConfirmationEvent } from "../src/reports";
 import { reloadTenant } from "../src/tenant";
+import { resetRateLimits } from "./rate-limit-reset";
 
 const PASSWORD = "correct-horse-battery"; // signUpAndConnect's default
 
@@ -122,6 +123,7 @@ describe.skipIf(!live)("sales report as a task (live, step-17-dev)", { timeout: 
       if (!(await env.DB.prepare("select 1 from member where userId = ? and organizationId = ?").bind(member.userId, a.orgId).first())) await addMember();
       await setRole(member, "member");
     }
+    await resetRateLimits(a, ...(member ? [member] : []));
   });
 
   afterAll(async () => {

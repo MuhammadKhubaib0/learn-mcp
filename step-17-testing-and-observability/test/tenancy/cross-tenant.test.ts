@@ -25,8 +25,9 @@
 import { env, exports } from "cloudflare:workers";
 import { introspectWorkflow, introspectWorkflowInstance, runInDurableObject } from "cloudflare:test";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_RETRY } from "../live-retry";
+import { resetRateLimits } from "../rate-limit-reset";
 import { ORG_CLAIM } from "../../src/auth-options";
 import { COMPARISONS } from "../../src/compare";
 import { inTenantTransaction } from "../../src/db";
@@ -111,6 +112,8 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
   afterAll(async () => {
     if (co) await cleanUp(co);
   }, 120_000);
+  // Each test starts with empty rate-limit windows for A's and B's people (test/rate-limit-reset.ts).
+  beforeEach(async () => { if (co) await resetRateLimits(co.a, co.b); });
 
   it("the set-up is real: B is dedicated and has its data, A is shared and has the demo's", async () => {
     expect((await asB(() => callTool("whoami"))).structuredContent).toMatchObject({ orgId: co.b.orgId, tier: "dedicated" });
