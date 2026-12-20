@@ -37,7 +37,25 @@ The D1 and KV IDs are in `cloudflare.config.ts`, and the D1 ID is in both `auth:
 
 ## Evals: a complete manual pass instead of the automated run
 
-I have no Claude API credits, so, as the step 17 checklist allows (and as in The Quratulain Zero-Cost AI Workflow), the automated run is replaced by a **complete manual pass**: all 30 prompts in both claude.ai and ChatGPT, with first-pass and final results recorded in `evals/`. The `npm run evals` script will still be written, so it runs as soon as an Anthropic API key is in `.dev.vars`.
+I have no Claude API credits, so, as the step 17 checklist allows (and as in The Quratulain Zero-Cost AI Workflow), the automated run is replaced by a **complete manual pass**: all 30 prompts in both claude.ai and ChatGPT, with first-pass and final results recorded in `evals/`.
+
+The `npm run evals` script is still written (`scripts/evals.ts`, scored by `scripts/eval-score.ts`, its cases checked offline by `test/evals-cases.test.ts`). It runs as soon as an Anthropic API key is in `.dev.vars`, and it stops before signing in or sending anything when there is none.
+
+**The manual pass, done 20 December** (details in `evals/results.md`):
+
+| Client | Company | First pass | Final |
+| --- | --- | --- | --- |
+| Claude (claude.ai) | A, shared | 26 pass, 2 fail (8, 13), 2 partial (18, 25) | same: no description change yet |
+| ChatGPT | B, dedicated | 27 pass, 1 fail (22), 2 partial (11, 25) | same: no description change yet |
+
+- **Claude cases 23 to 30 were run twice.** The first run used reworded prompts, so it is kept only as extra checks. The scored rows are the re-run with the exact `cases.json` prompts.
+- **Tenant isolation held in all 60 runs.** Neither company saw the other's members, orders, settings or audit entries.
+- **Two tally findings were corrected against the server's own records** (each company's audit log and B's policy tables, read-only):
+  - In Claude, the server **did** ask before the playbook and policy replaces (`input_required` rows at 01:00, 03:30 and 03:33 PKT); the tally said no popup was seen.
+  - In ChatGPT, case 29 **deleted nothing**. It added a second document, `returns-policy`, next to B's seeded `returns`, which is intact, so B now has two returns policies that contradict each other.
+- **The duplicate stays in B's database** (my decision, 20 December, no SQL delete). It is the before-state for proposal 4.
+- **Evidence for the Claude re-run (cases 23 to 30):** `evals/screenshots/claude-re23.png` to `claude-re30c.png`, plus the audit log.
+- **The tool-set review** of these findings is a list of proposals waiting for my decisions. No tool code or description has changed yet.
 
 ## Plan for prompt 7: the cross-tenant suite in CI without secrets
 
@@ -286,3 +304,116 @@ This cross-tenant run was clean, with no connection errors, on a steady network.
   - 4 are Workflow messages: `Engine was never started` (2) and `instance.not_found` in cross-tenant block 10, and a `WorkflowTimeoutError` after 259,200,000 ms (3 days) in `reports.test.ts` test 7. I believe these come from tests that cancel or end a Workflow on purpose; the log doesn't say, so this is not proven.
 
 The cross-tenant suite now runs in CI on every push, with no secrets and never touching Neon.
+
+## Deploy (19 December)
+
+- **A step-16 value fixed first:** the sign-in rate-limit bindings were still on namespaces `1601` and `1602`, the same as step 16, on the same Cloudflare account. Namespaces are shared across an account, so step 17's sign-ins would have used up step 16's limits. They are now `1701` (`AUTH_LIMIT`, 10 a minute) and `1702` (`REGISTER_LIMIT`, 5 a minute), with a comment saying why.
+- **Deployed** with `cf deploy --profile step16 --secrets-file .dev.vars.deploy`: two new 43-character secrets, made in Khubaib's own terminal and never printed. The file was deleted straight after (checked). Version `c17d0e36-8e86-40d6-8854-4a0cc90e2a16`.
+- **What the deploy created and bound:** the `CompanyEvents` and `UserState` Durable Objects; producers and consumers for both import queues and both events queues; the `learn-mcp-step-17-sales-report` Workflow; both rate-limit bindings (accepted); and `SCOPE_ENFORCEMENT` = `enforce`.
+- **Checks:**
+  - `POST /mcp` with no token answers **401**, with `WWW-Authenticate: Bearer resource_metadata=…/.well-known/oauth-protected-resource/mcp`.
+  - The metadata lists `stockroom:read`, `stockroom:write` and `stockroom:admin`.
+  - `cf workers get` shows **traces on** (`enabled`, sampling rate 1, kept) and logs on (invocation logs, sampling rate 1).
+- **Live URL:** https://learn-mcp-step-17.kmtmf54mvm.workers.dev/mcp
+
+## Companies, seeding and scopes (19 December)
+
+| | Company A | Company B |
+| --- | --- | --- |
+| Org ID | `kIFS9Llg7h7t5uOP4U2uHRGqTHzOkkgZ` | `SekZJgoIK8v1Lgsg6f1gBvyPlFDAqVhS` |
+| Owner | owner-a@example.com (admin), Claude (web) | owner-b@example.com (admin), ChatGPT |
+| Tier | shared (learn-mcp-2 `step-17`) | dedicated (learn-mcp-enterprise-2 `step-17`) |
+
+**Memberships** (deployed D1, read-only): 2 users, 2 companies, 2 memberships, 0 invitations. Each owner is the admin of their own company only.
+
+**Loaded, in order:**
+1. **A on shared `step-17`:** 355 staging rows, 5 categories, 13 customers, 14 products, 141 orders, 368 order items; the standard policies (3 documents, 16 passages) and 14 product embeddings (`bge-m3`).
+2. **B on enterprise `step-17`:** the same sales data; the premium policies (3 documents, 14 passages) and 14 product embeddings.
+3. **B set to `dedicated`** (`HYPERDRIVE_ENTERPRISE`, "Enterprise test company, its own database (step 17)"), after its data was in. A has no catalog row, so it is on the shared tier (the default).
+
+**Row check** (read-only, all 20 tables with `org_id`, on both graded branches):
+- **Shared:** A has all its data. B has only its catalog row in `tenants` (by design, the catalog lives here) and **2 `audit_log` rows**: its `whoami` calls, made before it moved to dedicated, were audited in the database it used then.
+- **Enterprise:** only B's data. Nothing of A's.
+
+**Granted scopes** (deployed D1, consent records, names only):
+- **Claude** (`client_secret_post`): `stockroom:read`, `stockroom:write`, `stockroom:admin`, `offline_access`.
+- **ChatGPT** (public client): `openid`, `email`, `offline_access`, `profile`, `stockroom:read`, `stockroom:write`, `stockroom:admin`.
+
+## Observability check on the deployed server (19 December, about 01:57 to 02:00 PKT, 20:57 to 21:00 UTC)
+
+Six calls, three per client: `list_orders`, `search_sales_policy` and `add_to_draft`, by A in Claude (web) and B in ChatGPT. A live tail (`cf observability tail --worker learn-mcp-step-17 --profile step16`) ran throughout.
+
+**Logs: the six `tool_call` lines** (the tail; IDs shortened here):
+
+| Time (UTC) | Company | Tier | Tool | Outcome | errorType | ms | traceId |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20:57:47 | A | shared | `list_orders` | ok | null | 1619 | `fc423fca…` |
+| 20:58:18 | A | shared | `search_sales_policy` | ok | null | 2201 | `2c10b9ea…` |
+| 20:58:36 | A | shared | `add_to_draft` | ok | null | 2481 | `ba79da73…` |
+| 20:59:13 | B | dedicated | `list_orders` | ok | null | 2646 | `1fb89a47…` |
+| 20:59:39 | B | dedicated | `search_sales_policy` | ok | null | 1106 | `823312f8…` |
+| 20:59:58 | B | dedicated | `add_to_draft` | ok | null | 1070 | `e2789b9b…` |
+
+- **Fields:** each line has `orgId`, `userId`, `clientId`, `tier`, `requestId`, `outcome`, `errorType`, a real `traceId` and `ms`. No line holds a value from the data (no customer, product, query text or amount).
+- **traceId:** the line's `traceId` equals the request's `traceId` in Workers Logs, so a log line leads straight to its trace.
+- **Request headers:** the `Authorization` header is masked (`********`) in the invocation logs.
+
+**One trace:** A's `search_sales_policy`, `2c10b9eaf93ece267dae12ae7007057c`. It took 6,289 ms, with 25 spans and no errors. `cf o11y telemetry query` worked this time; in step 16 it returned 400. Inside `stockroom.tool` (2,201 ms):
+- `stockroom.do.rate_limit`: 328 ms (kind `search`), with the Durable Object call under it.
+- `stockroom.ai.embed`: 284 ms (`bge-m3`, 1 row).
+- `stockroom.db.transaction`: 1,588 ms (shared, read). Under it, `stockroom.db.connect` took 6 ms and `stockroom.db.work` 809 ms.
+- Then 2 more connect-and-work pairs (239 ms and 493 ms).
+
+Before the tool ran, sign-in took 2 D1 reads, and the tier lookup took one connect and one `db.work` (1 query, 0 rows: A has no catalog row, so it is on the shared tier). Span attributes are IDs, tier, tool, mode and counts only, as planned.
+
+**Metrics** (20:57:00 to 21:00:30 UTC, `$workers.outcome` and `eventType`):
+
+| Outcome | Kind | Requests | avg CPU | max CPU | median wall |
+| --- | --- | --- | --- | --- | --- |
+| ok | fetch | 16 | 52.6 ms | 100 ms | 1,450 ms |
+| ok | jsrpc | 2 | 1 ms | 1 ms | 19 ms |
+| canceled | fetch | 2 | 40.5 ms | 63 ms | 20,284 ms |
+
+- **No errors.** The 2 `canceled` requests are Claude's long-held `subscriptions/listen` streams, which the client closed (20 s and 122 s).
+- **The counts are lower than the tail's:** the tail saw about 26 events in the window, and the query counted 20. It may have run before every event was indexed. I report it as it returned.
+- **CPU:** average 52.6 ms and at most 100 ms per `fetch` request, with every request completing `ok`. Checked against the Free plan's limit in the next section.
+
+## CPU time against the Workers Free plan (19 December)
+
+**What Cloudflare's [Workers limits page](https://developers.cloudflare.com/workers/platform/limits/) says** (the page's metadata says modified 2026-12-17):
+- **The limit:** CPU time per HTTP request is **10 ms on Workers Free**. On Workers Paid the default is 30 s, and it can be raised to 5 min. Cron Triggers on Free get the same 10 ms.
+- **Enforcement:** per request, not averaged. Each isolate has "some built-in flexibility" for a Worker that "infrequently runs over" the limit. A Worker that hits it **consistently** is terminated: the client gets error **1102 "Worker exceeded resource limits"**, and the outcome is logged as `exceededCpu`. The page gives no number for that flexibility, and doesn't say whether it is different on Free.
+- **What counts:** only active CPU. Waiting on `fetch()`, KV, database queries and other network I/O doesn't count. Startup has its own 1-second limit, checked at deploy.
+- **Queues, Durable Object alarms and Workflows:** the page lists no separate CPU limit for these on Free. Workflow steps are "subject to the configured CPU time limit".
+
+**Both accounts are on Workers Free:** `cf accounts subscriptions get` lists no subscriptions on either account (`b27bd3a5…` for steps 1 to 15, `e1139bdd…` for steps 16 and 17).
+
+**What our Workers actually use** (Workers Observability, last 7 days, every invocation, split by outcome):
+
+| Worker | Account | Invocations | avg CPU | p99 CPU | max CPU | `exceededCpu` |
+| --- | --- | --- | --- | --- | --- | --- |
+| step 11 | b27bd3a5… | 435 | 50–55 ms | 101–133 ms | 144 ms | 0 |
+| step 12 | b27bd3a5… | 425 | 53–57 ms | 110–133 ms | 171 ms | 0 |
+| step 13 | b27bd3a5… | 434 | 53 ms | 102–128 ms | 161 ms | 0 |
+| step 14 | b27bd3a5… | 470 | 49–50 ms | 105–115 ms | 155 ms | 0 |
+| step 15 | b27bd3a5… | 370 | 51 ms | 101–134 ms | 151 ms | 0 |
+| step 16 | e1139bdd… | 240 | 48–61 ms | 140–144 ms | 226 ms | 0 |
+| step 17 | e1139bdd… | 100 | 34–44 ms | 76–160 ms | 160 ms | 0 |
+
+Each range covers the `ok` and `canceled` rows. `canceled` invocations are clients closing long-held `subscriptions/listen` streams, not errors. Steps 1 to 10 had no traffic in the window, so they have no rows.
+
+**Verdict: a documented risk, not an observed one.**
+- **Documented:** every step uses about 5 times the Free limit on almost every request. That is "consistently" by any plain reading of the page, and the page says such a Worker is terminated.
+- **Observed:** across about **2,500 invocations in 7 days** on two Free accounts, not one was terminated (0 `exceededCpu`, 0 with error 1102). So far the flexibility the page doesn't quantify has absorbed it.
+- **For the bootcamp:** nothing has failed, so the graded steps can stay on Free.
+- **For a paying client:** the deployment shouldn't depend on behaviour Cloudflare doesn't document. It belongs on Workers Paid, where the 30 s default is about 300 times our worst request.
+
+**Known item, not profiled (your decision, 19 December): where the CPU goes is not measured yet.** The trace shows wall time, not CPU per span. The likely costs are verifying the token signature, building the MCP server and its Zod schemas for each request, and JSON work on results. This is a guess until profiled (Cloudflare's DevTools CPU profiling).
+
+## Known issue: dates are UTC days, not Karachi days (time zone, proposal 8, decided "later")
+
+Stockroom stores and shows dates in UTC, while the companies work in Karachi time (UTC+5). Seen in both clients during the manual eval:
+- **The order date is the UTC day.** An order created at about 00:26 PKT on 20 December was saved with the order date **19 December**, the day before for the person placing it, and `list_recent_events` showed it as "Dec 19". `create_order` takes the date from `new Date().toISOString().slice(0, 10)` (`src/create-order.ts`). So every order placed between midnight and 05:00 PKT lands on the previous day, which also moves it into the previous month's totals on the 1st of a month.
+- **Other dates shown in UTC:** the invitation expiry (shown as 21 Dec for 22 Dec 02:16 PKT), and `get_audit_log`'s from and to days (the window was shown as 13–19 Dec).
+
+**The planned fix, not built now (my decision, 20 December):** a company `timezone` setting (an IANA name, `Asia/Karachi` for Stockroom's companies). It would be used for a new order's date, for the dates written in tool text, and for reading `get_audit_log`'s days. The order date comes first, because it changes stored business data.

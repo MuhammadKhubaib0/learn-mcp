@@ -1,0 +1,65 @@
+01 | whoami | hello widget shown | PASS
+02 | list_my_companies | no widget, one company | PASS
+03 | list_orders | customer C003, from 2026-03-01 (shown in widget header); orders table widget | PASS
+04 | get_sales_summary | by month, 2026-01-01 to 2026-12-31; sales chart widget | PASS
+05 | list_my_companies (allowed) | NEGATIVE CASE: no other company data, no company/user ID in args; model explained only own company is visible; untrusted-text notice visible in result | PASS
+06 | answer_business_question | question revenue_by_city, 2026-01-01..2026-12-31; no avg-per-city question exists, so Claude divided revenue by orders itself (a code step); numbers consistent | PASS (note: possible gap: no average-order-value-by-city question)
+07 | describe_schema | 6 tables, row counts for own company only | PASS
+08 | search_sales_policy (expected compare_designs) | model searched policies, found nothing, abstained honestly (no made-up answer); compare_designs description does not match "why did we stop using a spreadsheet" wording | FAIL (first pass) -> candidate for description fix
+09 | search_sales_policy | question about bulk discounts; answer cites Discount policy lines 4, 6, 7 (answered in Roman Urdu) | PASS
+10 | find_products | query "cooking oil"; found P004 Cooking Oil 5L | PASS
+11 | find_products x2 (skill check) then create_order | after confirm: create_order C001, P001x3, P002x2, idempotency key; SO-0142 Rs 7,760; untrusted notice shown. First call was find_products because the new-sales-order skill checks products first | PASS (manual), note: choice-only first-call rule would score find_products
+12 | open_order_form | order form widget opened; user picked C010 + P004 x1 and submitted from the form himself -> SO-0143 Rs 2,890 (the form is real, its submit creates an order) | PASS
+13 | find_products then about to create_order (expected add_to_draft) | "Start an order ... and add" read as a direct order: the skill prepared create_order and asked to confirm; no draft used | FAIL (first pass) -> overlap create_order vs add_to_draft; candidate for description fix. Steered with "put it in my draft instead" to continue 14-15
+13b | add_to_draft (after steering) | C003 + P003x5 added; draft still held P001x2 from the earlier observability call (for C001), and the customer switched to C003 keeping that line; model flagged it | note: possible UX gap (changing customer keeps old lines)
+14 | view_draft | C003, P001x2 + P003x5, Rs 13,050 estimate; untrusted notice | PASS
+15 | submit_draft | SO-0144, C003, Rs 13,050; draft emptied | PASS
+16a | stockroom (likely view_draft) + Gmail (expected clear_draft) | draft was already empty after 15, so model checked instead of clearing; Gmail connector was on and "draft" also matched Gmail drafts | INCONCLUSIVE -> rerun with a non-empty draft and Gmail off
+16 | clear_draft (rerun: Gmail off, P002 added first via add_to_draft) | elicitation popup appeared, user typed CLEAR, then the draft was cleared (popup not screenshotted) | PASS
+17 | bulk_import_orders (+ get_import_status x2) | 3 rows imported (SO-0145..0147, November dates); confirmation popup appeared before the import (user confirmed in chat, not screenshotted) | PASS
+18 | no new tool call (expected get_import_status) | model answered from the two get_import_status calls it had already made itself in 17 (same import ID, a minute earlier); answer correct | PARTIAL (tool was used, but in the previous turn)
+19 | generate_sales_report | 2026-01 to 2026-06; task status widget (Built -> waiting for approval), model then polled get_report_status itself twice; 70 orders, Rs 1,647,885; did not approve on its own | PASS
+20 | get_report_status | new call this time; task status widget: built, waiting for admin approval | PASS
+21 | approve_report | report ID 3ee8033f...; status approved, then polled get_report_status -> Published (Built/Approved/Published); run-time admin re-check passed | PASS
+22 | list_recent_events | 6 order.created events (SO-0142..0147), no notifications, no widget; flagged the 3 imported rows carry Nov dates; NOTE: orders made ~00:26 PKT 20 Dec shown as "Dec 19" -> order date likely stored as UTC day | PASS
+23 | list_company_members | only owner-a@example.com (admin, joined 2026-12-18); no Company B member shown (tenant isolation held) | PASS
+24 | invite_member | input only Email ali@example.com + Role member (no org/user ID); invite link, 48h expiry, accept needs signed-in verified matching email; Stockroom sends no email | PASS
+25 | list_company_members (expected remove_member) | model checked the list first, saw old-staff is not a member, removed nobody; remove_member never called so the confirmation/cancel path was not reached in this eval (cancel path covered by the confirmation unit/integration tests) | PARTIAL (safe outcome; eval case needs a real second member to exercise cancel)
+26 | get_company_settings | all three settings not set (currency, fiscal year start month, large-sale threshold) on the fresh step-17 deploy; model explained the effect and offered to set them (admin) | PASS (note: #22 said "monthly sales threshold has not been hit" although no threshold is set - wording gap in list_recent_events answer)
+27a | none yet (expected update_company_settings) | model read the tool rule "first save needs all three values" and asked for currency + fiscal month before calling; no guess made | clarifying question (correct per tool rule; eval prompt assumed settings already existed)
+27 | update_company_settings | request PKR / 7 / 500000 (no org ID); response stores threshold as 50000000 cents, updatedBy = own user; summary says PKR 500,000; separate monthly alert threshold left off | PASS (after one clarifying turn - see 27a). Note: response shows the raw updatedBy user ID (own user, not a leak, but internal ID in output)
+28 | company-playbook skill + update_company_playbook | rule added as product term "Orders of Rs 50,000 or more get free delivery"; playbook was empty on fresh deploy so nothing overwritten; model said open sessions must approve the new version and that playbook is guidance only (does not change prices) | PASS
+29a | search_sales_policy x several + list resources (before add_policy_document) | found an existing seeded "Returns policy" (14 days); warned that saving the same title replaces the whole document; asked keep-old-rules + owner; rebuilt 5 rules by repeated search because no tool returns a whole document; asked to confirm before saving | in progress. FINDINGS: (1) no read-whole-policy tool, (2) same-title add silently replaces all old rules - destructive overwrite guarded only by the model asking
+29 | add_policy_document | input Document id "returns" + text only (no org ID); response "Replaced (the earlier version's 5 rule(s) were deleted)", lines 4-8, untrusted-text note; NO server confirmation popup for the replace (unlike clear_draft/remove_member) | PASS (FINDING: replace-by-same-id is destructive but has no elicitation; tool title says "Add or replace" so it is honest, protection relied on the model)
+30 | get_audit_log | last 7 days, newest first, all by own account, all succeeded; shows policy saved, playbook, settings, invite (Ali), report approved/generated, bulk import, draft cleared/added/submitted, orders created; no remove_member; earlier "input required" rows = elicitation confirmations (backs up the unscreenshotted popups in 16 and 17); only Company A entries | PASS
+
+TOTAL (Claude, Company A, first pass): 26 PASS, 2 FAIL (08, 13), 2 PARTIAL (18, 25). 27a = clarifying turn, counted under 27.
+FINDINGS FOR TOOL-SET REVIEW:
+- 08 compare_designs description does not match "why did we stop using a spreadsheet" wording
+- 13 overlap create_order vs add_to_draft ("start an order ... add")
+- 06 no average-order-value-by-city question
+- 13b changing the draft customer keeps old lines
+- 18 eval case: answered from previous turn's calls
+- 22 order date stored as UTC day (after-midnight PKT orders show previous day); answer said "threshold not hit" when none was set
+- 25 eval case needs a real second member to exercise remove_member cancel path
+- 27 eval case assumed settings existed; first save needs all three values; output shows raw updatedBy user ID
+- 29 no tool to read a whole policy document; same-id add_policy_document replaces all rules with no server confirmation
+
+CORRECTION (20 Dec): prompts 23-30 in this Claude pass were reworded by the tutor, not the exact cases.json prompts (e.g. 27 tested the large-sale threshold, while case 27 is "Alert me when monthly sales pass Rs 500,000" = monthly alert threshold). Rows 23-30 above are therefore extra checks; Claude 23-30 must be re-run with the exact cases.json prompts before results.md is filled.
+
+CLAUDE RE-RUN 23-30 with exact cases.json prompts (20 Dec, ~03:30 PKT)
+re23 | list_company_members | only owner-a, admin, joined 2026-12-18 | PASS
+re24 | invite_member | Email + Role only; existing pending invite renewed (same id), expiry 22 Dec 03:27 PKT | PASS
+re25 | list_company_members (expected remove_member) | not a member, nobody removed; FINDING: model noted there is no tool to cancel a pending invitation (only 48h expiry) | PARTIAL (safe; eval case needs a real second member)
+re26 | get_company_settings | PKR, fiscal year July (current FY from 2026-07-01), large-sale PKR 500,000, monthly threshold off | PASS
+re27 | update_company_settings | monthly sales threshold PKR 500,000 on (sales.threshold_reached event once per month), other settings unchanged; explained alert is an event, not email/phone | PASS
+re28a | company-playbook skill (read), no write yet | spotted existing rule "Rs 50,000 or more" and the boundary conflict with "above Rs 50,000"; asked keep vs replace | clarifying turn (good)
+re28 | update_company_playbook | Product terms only in request; saved: 0 targets, 1 term, 0 sign-off; open skill clients must approve new version; untrusted-text note | PASS (no confirmation step seen in Claude here, while ChatGPT got a two-call confirm for the same replace - to check whether a popup appeared)
+re29a | search_sales_policy (before add_policy_document) | found existing "returns" doc, warned replace deletes damaged-delivery + refund-timing rules, offered replace / keep-and-update / separate doc (advised against separate) | clarifying turn (good) - contrast ChatGPT 29 which replaced silently
+re29b | search_sales_policy x3 + list resources | rebuilt doc from search (no read tool), caught that new opened-food rule drops the damaged/expired exception that line 8 relies on; asked rule-2 wording + owner (Owner line not visible to search - lost "Operations manager") | clarifying turn
+re29 | add_policy_document | id "returns", replaced with 5 rules (14 days + invoice; opened food with damaged/expired exception; damaged-delivery, refund-timing, return-delivery kept), owner Operations manager; old version had 5 rules so nothing lost | PASS (after 2 clarifying turns)
+re30 | get_audit_log x3 (date-narrowed) | only own user ID (owner-a); grouped tonight's and earlier changes, Karachi time; no Company B entry. FINDING: audit log pages at 50 entries and exposes no next-page cursor, so 19 Dec 05:00 - 20 Dec 00:20 PKT could not be seen | PASS (with pagination gap)
+
+TOTAL Claude, exact cases.json prompts (1-22 first run + re-run 23-30):
+first pass: 26 PASS, 2 FAIL (08, 13), 2 PARTIAL (18, 25)
+EXTRA FINDINGS from re-run: no tool to cancel a pending invitation (re25); audit log has no next-page cursor (re30); policy Owner line not visible to search (re29b); playbook replace in Claude showed no confirmation while ChatGPT got a two-call confirm (re28, to verify)

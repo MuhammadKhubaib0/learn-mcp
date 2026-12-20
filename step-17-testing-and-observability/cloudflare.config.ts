@@ -121,8 +121,10 @@ export default defineConfig({
 			// registering an app, which come before there's a user to limit.
 			// Cloudflare's rate limiting is approximate and counted per location,
 			// which is enough to slow a flood; it costs no Durable Object requests.
-			AUTH_LIMIT: bindings.rateLimit({ namespace: "1601", simple: { limit: 10, period: 60 } }),
-			REGISTER_LIMIT: bindings.rateLimit({ namespace: "1602", simple: { limit: 5, period: 60 } }),
+			// Namespaces are shared across the account, so each step has its own
+			// (step 16 uses 1601 and 1602); step 17 counts only its own sign-ins.
+			AUTH_LIMIT: bindings.rateLimit({ namespace: "1701", simple: { limit: 10, period: 60 } }),
+			REGISTER_LIMIT: bindings.rateLimit({ namespace: "1702", simple: { limit: 5, period: 60 } }),
 
 			// The year-end sales report (step 13). Kept as a binding (cf suggests
 			// ctx.exports): the tests' introspectWorkflow() takes this binding.

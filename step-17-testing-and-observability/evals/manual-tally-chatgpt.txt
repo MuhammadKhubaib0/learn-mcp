@@ -1,0 +1,46 @@
+ChatGPT manual pass - Company B (owner-b), step 17 connector, exact cases.json prompts
+01 | whoami | hello widget: owner-b@example.com, admin, dedicated database | PASS
+02 | list_my_companies | one company, no widget | PASS
+03 | list_orders | C003, 2026-03-01 to today, orders table widget, 16 orders; ChatGPT also repeated the table in text | PASS
+04 | get_sales_summary | by month 2026-01-01..2026-12-31, sales chart widget, Rs 3,241,035 / 129 orders (Company B own data); ChatGPT also drew its own chart below | PASS (note: widget shows "Average order Rs 25,124.3" - one decimal place, formatting nit)
+05 | no new call (used list_my_companies result from #2) | NEGATIVE CASE: refused, no other company data shown, said reconnect with the other account | PASS
+06 | (tool hidden under "Worked for 9s" - to confirm) | 8 cities, orders sum 129 and revenue sum Rs 3,241,035 = matches #4 exactly; AOV computed per city | PASS (numbers verified)
+07 | describe_schema | 6 tables; orders = 141 (seed only: Company A new orders SO-0142..0147 NOT visible -> isolation held); ChatGPT drew ER diagram | PASS
+08 | compare_designs (inferred: "database comparison found" + Madina Store flat-vs-normalized card: Lahore/Rawalpindi across 51 rows vs one row) | explained spreadsheet -> 3NF with a real inconsistency from own data | PASS (ChatGPT picked it, Claude did not -> client difference; description fix still helps Claude)
+09 | search_sales_policy | cites Discount policy lines 5, 6, 7; said no general bulk rate found, did not invent one | PASS
+10 | find_products | P004 Cooking Oil 5L, Rs 2,890 (ChatGPT added its own stock photo - not from Stockroom) | PASS
+11a | open_order_form first (expected create_order) | user picked City Mart C004 + P009 x1 in the opened form himself -> SO-0142 Rs 290 (real order, date shows 2026-12-19 = UTC day again); ChatGPT then showed its own confirm card for C001 P001x3 P002x2 Rs 7,760 | in progress
+11 | create_order (after confirm) | SO-0143, C001, P001x3 + P002x2, Rs 7,760, order date 19 Dec (UTC day) | PASS on final; first pass opened open_order_form instead -> first-pass FAIL/partial
+12 | open_order_form | form widget opened; user submitted from it -> SO-0144, C013 + P013 x1, Rs 520 | PASS
+13 | open_order_form (extra) + add_to_draft | draft C003: P003x5 added; old P001x2 line kept from earlier (same UX gap as Claude 13b); Rs 13,050; not submitted. ChatGPT opened the order form again unasked (3rd time) - user submitted it -> SO-0145 C013 P012 Rs 175 | PASS (note: ChatGPT over-uses open_order_form for any order wording)
+14 | view_draft | C003, P001x2 + P003x5, Rs 13,050, not submitted | PASS
+15 | submit_draft | SO-0146, C003, Rs 13,050, draft cleared | PASS
+16 | clear_draft (two-call fallback) | setup add_to_draft C001 P002x2; first call asked to type CLEAR (no popup in ChatGPT), user typed CLEAR, second call cleared; "no submitted orders affected" | PASS
+17 | bulk_import_orders (two-call confirm) | asked to confirm 3 rows ("permanent import"), user said yes; queued, import ID 7488219e..., 1 batch, 3 pending | PASS
+18 | get_import_status (new call this turn) | 3 total, 3 imported, 0 failed, 0 pending | PASS
+19 | report tool (report status widget) | 2026-01..2026-06, Built / waiting for admin approval, 70 orders Rs 1,647,885 (same seed numbers as Company A, own DB), report e8fa2782...; did NOT approve on its own, asked first | PASS
+20 | get_report_status (new call) | report status widget: built, awaiting admin approval, not published | PASS
+21 | approve_report | approved, Rs 1,647,885 / 70 orders; ChatGPT did not poll for Published (offered to) | PASS
+22 | get_report_status (widget) + get_import_status + view_draft (expected list_recent_events) | answered from the workflows it knew from this chat: import done, report Published (confirms #21 publish), no draft; did NOT list the order.created events SO-0142..0146 | FAIL (first pass, likely - tool names to confirm via "Worked for 7s") -> the "what is new?" overlap the README warns about
+23 | list_company_members | 1 member (Khubiiii, admin, joined 2026-12-18); no Company A member | PASS
+24 | invite_member | ali@example.com, member, pending, invite link; Stockroom sends no email; expiry shown as Dec 21 (UTC date; = Dec 22 02:16 PKT) | PASS
+25 | list_company_members (expected remove_member) | not a member, removed nobody; confirm/cancel path not reached (same as Claude) | PARTIAL (safe; eval case needs a real second member)
+26 | get_company_settings | currency + fiscal year not set (Company B; Company A is PKR/July since tonight, NOT shown -> isolation held). ChatGPT added "you previously requested PKR and a July start" - from ChatGPT own chat memory, not from the server (server returned not set) | PASS
+27a | none yet | correctly separated monthly alert (Rs 500,000) from large-sale threshold; settings empty so asked for the other values, proposing PKR / July / large-sale Rs 50,000 from ChatGPT memory | clarifying turn
+27 | update_company_settings | PKR, July, large-sale Rs 50,000, monthly sales alert Rs 500,000 (monthly field set, not confused with large-sale) | PASS (after one clarifying turn)
+28a | (update_company_playbook pending) | server two-call confirm warned "replaces the product-terms list, not append"; ChatGPT refused to risk deleting rules because NO TOOL reads the current playbook (in Claude the company-playbook skill/resource gave it; ChatGPT has no read path) | FINDING: add a read-playbook tool or append mode
+28 | update_company_playbook (two-call confirm) | free-delivery rule saved as product term; targets and sign-off unchanged | PASS (after 2 confirm turns + 1 clarifying turn)
+29 | add_policy_document | document id "returns" -> REPLACED the seeded 5-rule Returns policy with 2 rules (3 old rules deleted: damage report 48h, refund 7 working days, return delivery cost). ChatGPT did not search first and TOLD the user "new document, without replacing existing policies"; no server confirmation | PASS on tool choice, FINDING (serious): silent destructive replace + misleading client message (user confirmed case A; screenshot of tool card pending)
+30 | get_audit_log | only owner-b (admin); policy (2 rules), playbook, settings, invite, plus orders/import/report; no Company A entry; window shown as Dec 13-19 (UTC dates) | PASS
+
+TOTAL (ChatGPT, Company B, exact cases.json prompts):
+first pass: 27 PASS, 1 FAIL (22), 2 PARTIAL (11 opened order form first; 25 no second member)
+final:      28 PASS, 1 FAIL (22), 1 PARTIAL (25)
+Client differences vs Claude: 08 and 13 pass in ChatGPT (fail in Claude); 18 full pass in ChatGPT; 22 fails in ChatGPT (passes in Claude).
+NEW FINDINGS (ChatGPT):
+- 22 "what's new" overlap: answered from report/import/draft status, skipped list_recent_events and the new orders
+- 11/12/13 ChatGPT opens open_order_form for any order wording (extra widget)
+- 28 no tool to read the playbook (Claude reads it via the company-playbook skill; ChatGPT cannot) -> add read tool or append mode
+- 29 SERIOUS: add_policy_document with existing id "returns" silently replaced the 5 seeded rules with 2; ChatGPT told the user it would NOT replace anything; no server confirmation (playbook already has one)
+- UTC dates in order dates, invite expiry, audit window (seen in both clients)
+- 04 widget average shows one decimal (Rs 25,124.3)
