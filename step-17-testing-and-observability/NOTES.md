@@ -417,3 +417,31 @@ Stockroom stores and shows dates in UTC, while the companies work in Karachi tim
 - **Other dates shown in UTC:** the invitation expiry (shown as 21 Dec for 22 Dec 02:16 PKT), and `get_audit_log`'s from and to days (the window was shown as 13–19 Dec).
 
 **The planned fix, not built now (my decision, 20 December):** a company `timezone` setting (an IANA name, `Asia/Karachi` for Stockroom's companies). It would be used for a new order's date, for the dates written in tool text, and for reading `get_audit_log`'s days. The order date comes first, because it changes stored business data.
+
+## Redeploy with the new descriptions (20 December)
+
+After commit `ca5d81b` (the descriptions for eval cases 8, 13 and 22, and the `new-sales-order` skill 1.1.0), step 17 was rebuilt and redeployed with `--profile step16` (account `e1139bdd…` only; no secrets file, because the secrets stay set).
+- **New version:** `44772b96-049e-4fe4-a49e-99afe42d0f30` (it replaces `c17d0e36-8e86-40d6-8854-4a0cc90e2a16`).
+- **Bindings:** the same as before: D1 `learn-mcp-step-17-auth`, both Hyperdrive configs, the KV namespace, both queues with their dead-letter consumers, the Workflow, Workers AI, both rate limits and `SCOPE_ENFORCEMENT = "enforce"`.
+- **Checks:** `POST /mcp` with no token gives **401**, with `WWW-Authenticate: Bearer resource_metadata=…/.well-known/oauth-protected-resource/mcp`. The metadata still lists `stockroom:read`, `stockroom:write` and `stockroom:admin`. `BETTER_AUTH_SECRET` and `REQUEST_STATE_SECRET` are still set (names only).
+- **Next:** reconnect the connector in both clients, then re-run cases 8, 13 and 22 for the Final columns in `evals/results.md`.
+
+**Final re-runs** (Claude 20 December from about 23:55 PKT, ChatGPT 21 December 00:20–00:31 PKT; each case in a new chat after reconnecting; details and screenshots in `evals/results.md`):
+
+| Case | Claude (A) | ChatGPT (B) |
+| --- | --- | --- |
+| 8 `compare_designs` | **fail**: tool search loaded "the stockroom policy and business tools", and `compare_designs` was never loaded | pass (no regression) |
+| 11 `create_order` | not re-run (passed in the first pass) | **pass** (was partial): `create_order` after a chat confirmation, no form (SO-0150) |
+| 13 `add_to_draft` | **pass** (was fail): a draft, no `create_order` confirmation | pass; the order form no longer opens unasked |
+| 22 `list_recent_events` | pass in both setups | **pass** (was fail) in both setups; in the harder setup it led with the report and listed only 3 of the 8 orders |
+
+**Totals:**
+- **Claude:** first pass 26 / 2 / 2, final **27 pass, 1 fail (8), 2 partial (18, 25)**.
+- **ChatGPT:** first pass 27 / 1 / 2, final **29 pass, 0 fail, 1 partial (25)**, with case 11 re-run.
+
+**What this shows:** the description changes fixed what the model read (ChatGPT 22, 13 and 11, Claude 13). They couldn't fix Claude case 8, because in a 30-tool server claude.ai first searches for which tools to load, and `compare_designs` wasn't among them, so the model never read its description. The fix has to change what gets found (a rename or a merge), not the description. It's proposed, waiting for my decision.
+
+## Eval hygiene: lessons from the final re-runs
+
+- **Check `whoami` after every reconnect.** After I reconnected in claude.ai, the browser reused **owner-b's** sign-in cookie on the step 17 domain, so the first final runs of 8, 13 and 22A ran as Company B. `whoami` caught it. It wasn't a leak: B's token saw only B's data, which is the tenant isolation working. I cleared that site's cookie, reconnected (`whoami`: owner-a, shared database) and redid all three as Company A. Only those runs are scored. With two test accounts in one browser, the account a client connects with is whichever sign-in cookie the server's domain still has, not the one you meant. So the first prompt after any reconnect is `whoami`; a private window for each account also avoids it.
+- **Turn claude.ai memory off for evals.** Memory was read in case 8 ("Learn MCP Bootcamp, FDE Hackathon"), and once it made "What's new since this morning?" ambiguous: Claude asked which topic (scholarships, a food business, news) before using Stockroom. That's noise from the client, not the server, and a clean eval needs neither memory nor other connectors (Gmail matched "draft" in the first pass).

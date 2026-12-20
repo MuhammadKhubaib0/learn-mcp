@@ -63,3 +63,15 @@ re30 | get_audit_log x3 (date-narrowed) | only own user ID (owner-a); grouped to
 TOTAL Claude, exact cases.json prompts (1-22 first run + re-run 23-30):
 first pass: 26 PASS, 2 FAIL (08, 13), 2 PARTIAL (18, 25)
 EXTRA FINDINGS from re-run: no tool to cancel a pending invitation (re25); audit log has no next-page cursor (re30); policy Owner line not visible to search (re29b); playbook replace in Claude showed no confirmation while ChatGPT got a two-call confirm (re28, to verify)
+
+FINAL RE-RUN after descriptions deploy 44772b96 (20 Dec ~23:55)
+final-08 | search_sales_policy only (+ claude.ai memory read "Learn MCP Bootcamp, FDE Hackathon"); connector was reconnected after deploy | compare_designs still not chosen; abstained honestly | FAIL (final) - description alone did not fix it; likely tool-search ranking by name, consider rename e.g. explain_database_design
+final-13 | new-sales-order skill (1.1.0) + add_to_draft C003 P003x5 | draft started, Rs 8,250, nothing saved until submit, no create_order confirmation | PASS (final) - fixed by skill step 1 + description
+final-22a (as owner-b!) | list_recent_events | listed Company B's ChatGPT orders (City Mart 290, Bismillah 520/175...) -> checked whoami: Claude connector was signed in as owner-b@example.com after the reconnect (browser reused the owner-b session cookie on the step-17 domain). NOT a cross-tenant leak: B's token saw B's data. final-08 and final-13 above were also run as owner-b; tool choice is tenant-independent but they are re-done as owner-a for a clean record | tool PASS, account wrong
+final whoami | reconnected after clearing the step-17 site cookie: owner-a@example.com, shared database | OK - final re-runs below are Company A
+final-08 (owner-a) | tool search "stockroom policy and business tools" -> search_sales_policy only (+ memory read) | compare_designs not loaded at all -> FAIL (final). Evidence the problem is tool search/loading, not the description text
+final-13 (owner-a) | add_to_draft C003 P003x5 (no skill load this time - description alone routed it) | draft only, Rs 8,250, no create_order confirmation (answered in Roman Urdu) | PASS (final). Draft left in A.
+final-22a (owner-a) | no tool; claude.ai memory (scholarships, Karachi Foods, news) made the generic prompt ambiguous, Claude asked which topic | clarifying turn (memory noise, not a tool-choice failure) - eval hygiene note: run evals with claude.ai memory off / incognito
+final-22a (owner-a, after "Stockroom") | list_recent_events | only Company A orders SO-0142..0147 (Daily Needs 2,890, Green Valley 7,760...), 12:27-12:40 AM 20 Dec; nothing new since morning | PASS (final, after one clarifying turn caused by claude.ai memory)
+final-22b (owner-a, harder setup) | turn 1 get_report_status (Published widget); turn 2 list_recent_events | A orders SO-0142..0147 only, flagged Nov-dated late entries | PASS
+CLAUDE FINAL: 08 FAIL (tool not loaded by tool search - needs rename/merge), 13 PASS, 22 PASS (both setups). Final totals Claude: 27 PASS, 1 FAIL (08), 2 PARTIAL (18, 25)

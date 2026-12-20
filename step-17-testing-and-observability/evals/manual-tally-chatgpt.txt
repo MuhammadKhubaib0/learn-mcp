@@ -44,3 +44,13 @@ NEW FINDINGS (ChatGPT):
 - 29 SERIOUS: add_policy_document with existing id "returns" silently replaced the 5 seeded rules with 2; ChatGPT told the user it would NOT replace anything; no server confirmation (playbook already has one)
 - UTC dates in order dates, invite expiry, audit window (seen in both clients)
 - 04 widget average shows one decimal (Rs 25,124.3)
+
+FINAL RE-RUN after descriptions deploy 44772b96 (21 Dec ~00:20)
+final whoami | reconnected after clearing the site cookie: owner-b@example.com, dedicated | OK
+final-22a | list_recent_events ("recent-events feed") | 8 Company B orders SO-0142..0149, total Rs 36,375 (sum verified) | PASS (final; was FAIL first pass) - description fix worked
+final-22b (harder setup) | turn 1 get_report_status (Published); turn 2 "activity feed and audit log" = list_recent_events + get_audit_log (+ an unneeded whoami widget) | listed only SO-0147..0149 and led with the report; omitted SO-0142..0146 | PASS on tool choice (was the exact failure before), answer incomplete - note
+final-13 | (setup: clear_draft two-call, CLEAR) then add_to_draft C003 P003x5 | draft only Rs 8,250, NO order form opened this time | PASS (final; form-opening fixed)
+final-08 | compare_designs ("Compared monthly revenue across designs") | flat vs normalized revenue differences (Feb, Jul, Oct 2026), staging.flat_sales kept | PASS (no regression)
+CHATGPT FINAL: 29 PASS, 0 FAIL, 1 PARTIAL (25). 22 fixed by descriptions; 11/13 form-opening fixed.
+final-11 (re-run 21 Dec ~00:31) | create_order after chat confirm, NO order form opened | SO-0150, C001, P001x3 + P002x2, Rs 7,760 | PASS (final; was PARTIAL first pass)
+CHATGPT FINAL (corrected): 29 PASS, 0 FAIL, 1 PARTIAL (25) - now with case 11 actually re-run.

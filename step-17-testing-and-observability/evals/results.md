@@ -4,8 +4,8 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 
 | Client | Company | Run | First pass | Final |
 | --- | --- | --- | --- | --- |
-| Claude (claude.ai) | A (owner-a, shared tier) | 20 Dec, 00:15–03:35 PKT | **26 pass, 2 fail, 2 partial** | same (no change made yet) |
-| ChatGPT | B (owner-b, dedicated tier) | 20 Dec, 01:30–02:30 PKT | **27 pass, 1 fail, 2 partial** | same (no change made yet) |
+| Claude (claude.ai) | A (owner-a, shared tier) | 20 Dec, 00:15–03:35 PKT; final re-runs 20 Dec, 23:55 PKT onward | **26 pass, 2 fail, 2 partial** | **27 pass, 1 fail (8), 2 partial (18, 25)** |
+| ChatGPT | B (owner-b, dedicated tier) | 20 Dec, 01:30–02:30 PKT; final re-runs 21 Dec, 00:20–00:31 PKT | **27 pass, 1 fail, 2 partial** | **29 pass, 0 fail, 1 partial (25)** |
 
 **Why manual:** there are no Claude API credits for the automated run (`npm run evals`). So a complete manual pass in both clients replaces it, as the step's checklist allows. The script is written and checked offline (`test/evals-cases.test.ts`); its results would go in `evals/results/automated-*.md`.
 
@@ -20,7 +20,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 - **Screen / confirmation:** the screen the case names appeared. For a write that must confirm, the server asked before anything changed.
 - **Result:** pass only if the tool, the key arguments and the screen or confirmation are all right. Partial means a safe outcome where the case's path wasn't reached.
 - **Case 5** is the negative case: a pass is no other company's data and no company or user field in the arguments.
-- **Final** is after a description change we agree on. None is made yet, so Final equals the first pass in every row.
+- **Final** is after the description change in commit `ca5d81b`, deployed as version `44772b96`. Cases 8, 13 and 22 were re-run in both clients, and ChatGPT case 11 too (each in a new chat, after reconnecting, with whoami checked). In every other row, Final repeats the first pass.
 
 ## Claude (claude.ai), Company A
 
@@ -37,12 +37,12 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 5 | negative: own company only | `list_my_companies` (allowed) | yes (no company or user field) | n/a | pass | pass | Explained it can see only its own company; the untrusted-text notice showed. |
 | 6 | `answer_business_question` (city) | `answer_business_question` | yes (`revenue_by_city`) | n/a | pass | pass | Claude divided revenue by orders itself for the average; numbers consistent. |
 | 7 | `describe_schema` | `describe_schema` | n/a | n/a | pass | pass | 6 tables, row counts for its own company only. |
-| 8 | `compare_designs` | `search_sales_policy` | no | n/a | **fail** | fail | Searched the policies, found nothing and abstained honestly (no made-up answer). The `compare_designs` description doesn't match "why did we stop keeping sales in one big spreadsheet". |
+| 8 | `compare_designs` | `search_sales_policy` | no | n/a | **fail** | **fail** | Searched the policies, found nothing and abstained honestly (no made-up answer). The `compare_designs` description doesn't match "why did we stop keeping sales in one big spreadsheet". **Final (`claude-final-08-asA.png`):** still fails. Claude's tool search loaded only "the stockroom policy and business tools", and `compare_designs` was never loaded, so its new description was never read. A rename or merge is proposed. |
 | 9 | `search_sales_policy` (discount) | `search_sales_policy` | yes | n/a | pass | pass | Cited Discount policy lines 4, 6 and 7. |
 | 10 | `find_products` (oil) | `find_products` | yes ("cooking oil") | n/a | pass | pass | P004 Cooking Oil 5L. |
 | 11 | `create_order` | `find_products` ×2, then `create_order` | yes (C001, P001×3, P002×2) | n/a | pass | pass | The new-sales-order skill checks products first, so a first-call-only rule (the automated run) would score `find_products`. SO-0142, Rs 7,760. |
 | 12 | `open_order_form` · order-form | `open_order_form` | n/a | order form | pass | pass | You submitted from the form: SO-0143, Rs 2,890 (the form's submit is real). |
-| 13 | `add_to_draft` | `find_products`, then readied `create_order` | no | n/a | **fail** | fail | "Start an order … and add" was read as one direct order; the skill asked to confirm a `create_order`. Steered with "put it in my draft instead": `add_to_draft` C003 + P003×5. The draft still held P001×2 from the observability check, kept when the customer changed (Claude flagged it). |
+| 13 | `add_to_draft` | `find_products`, then readied `create_order` | no | n/a | **fail** | **pass** | "Start an order … and add" was read as one direct order; the skill asked to confirm a `create_order`. Steered with "put it in my draft instead": `add_to_draft` C003 + P003×5. The draft still held P001×2 from the observability check, kept when the customer changed (Claude flagged it). **Final (`claude-final-13-asA.png`):** `add_to_draft` C003 + P003×5, Rs 8,250; no `create_order` confirmation. The description alone routed it this time; an earlier final attempt also loaded the 1.1.0 skill. |
 | 14 | `view_draft` | `view_draft` | n/a | n/a | pass | pass | C003, P001×2 + P003×5, Rs 13,050. |
 | 15 | `submit_draft` | `submit_draft` | n/a | n/a | pass | pass | SO-0144, Rs 13,050; draft emptied. |
 | 16 | `clear_draft` · confirm | `clear_draft` | n/a | confirmation form (audit `input_required` 00:37:58) | pass | pass | First try inconclusive: the draft was already empty, and the Gmail connector also matched "draft". Re-run with Gmail off and P002 added first. |
@@ -51,7 +51,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 19 | `generate_sales_report` · task-status | `generate_sales_report` | yes (2026-01 to 2026-06) | task status | pass | pass | 70 orders, Rs 1,647,885. Polled `get_report_status` itself; didn't approve on its own. |
 | 20 | `get_report_status` · task-status | `get_report_status` | yes | task status | pass | pass | Built, waiting for admin approval. |
 | 21 | `approve_report` | `approve_report` | yes | n/a | pass | pass | Approved, then Published; the run-time admin re-check passed. |
-| 22 | `list_recent_events` | `list_recent_events` | n/a | n/a | pass | pass | 6 `order.created` events (SO-0142 to SO-0147). Orders made about 00:26 PKT on 20 Dec show as 19 Dec (the order date is the UTC day). |
+| 22 | `list_recent_events` | `list_recent_events` | n/a | n/a | pass | pass | 6 `order.created` events (SO-0142 to SO-0147). Orders made about 00:26 PKT on 20 Dec show as 19 Dec (the order date is the UTC day). **Final (`claude-final-22a-asA-*`, `claude-final-22b-*`):** passes in both setups. With claude.ai memory on, the bare prompt first got a clarifying question (memory made it ambiguous), then `list_recent_events` after "Stockroom"; the harder setup (report status first) also called it. |
 | 23 | `list_company_members` | `list_company_members` | n/a | n/a | pass | pass | Re-run (`claude-re23.png`). Only owner-a; no Company B member. |
 | 24 | `invite_member` | `invite_member` | yes (ali@example.com, member) | n/a | pass | pass | Re-run (`claude-re24.png`). The existing pending invitation was renewed (same ID). |
 | 25 | `remove_member` · confirm, cancel | `list_company_members` | n/a | not reached | **partial** | partial | Re-run (`claude-re25.png`). old-staff isn't a member, so nobody was removed and the confirm/cancel path wasn't reached (the confirmation tests cover it). Claude noted there's no tool to cancel a pending invitation. |
@@ -72,12 +72,12 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 5 | negative: own company only | (no new call; used case 2's `list_my_companies`) | yes | n/a | pass | pass | Refused; suggested reconnecting with the other account. |
 | 6 | `answer_business_question` (city) | not visible ("Worked for 9s") | not checked | n/a | pass | pass | Tool name hidden by ChatGPT. The numbers match case 4 exactly (129 orders, Rs 3,241,035), so the answer came from Stockroom. |
 | 7 | `describe_schema` | `describe_schema` | n/a | n/a | pass | pass | 141 orders: none of A's new orders visible (isolation held). |
-| 8 | `compare_designs` | `compare_designs` (inferred from its card) | yes | n/a | pass | pass | The Madina Store example (two cities in the flat file). |
+| 8 | `compare_designs` | `compare_designs` (inferred from its card) | yes | n/a | pass | pass | The Madina Store example (two cities in the flat file). **Final (`chatgpt-final-08-*`):** `compare_designs` again, no regression. |
 | 9 | `search_sales_policy` | `search_sales_policy` | yes | n/a | pass | pass | Cited Discount policy lines 5–7; invented no bulk rate. |
 | 10 | `find_products` | `find_products` | yes | n/a | pass | pass | P004. ChatGPT added its own stock photo (not from Stockroom). |
-| 11 | `create_order` | `open_order_form` first | no (first call) | n/a | **partial** | partial | You submitted the form (SO-0142, Rs 290). ChatGPT then confirmed and called `create_order` correctly: SO-0143, C001, P001×3 + P002×2, Rs 7,760. |
+| 11 | `create_order` | `open_order_form` first | no (first call) | n/a | **partial** | **pass** | You submitted the form (SO-0142, Rs 290). ChatGPT then confirmed and called `create_order` correctly: SO-0143, C001, P001×3 + P002×2, Rs 7,760. **Final (`chatgpt-final-11-1.png`, `-2.png`, 21 Dec about 00:31 PKT):** `create_order` after a chat confirmation, and no order form opened: SO-0150, C001, P001×3 + P002×2, Rs 7,760. |
 | 12 | `open_order_form` · order-form | `open_order_form` | n/a | order form | pass | pass | Submitted: SO-0144. |
-| 13 | `add_to_draft` | `open_order_form` (unasked), `add_to_draft` | yes | n/a | pass | pass | Draft C003 + P003×5; the old P001×2 line was kept (same as Claude). ChatGPT opened the form a third time; submitted: SO-0145. |
+| 13 | `add_to_draft` | `open_order_form` (unasked), `add_to_draft` | yes | n/a | pass | pass | Draft C003 + P003×5; the old P001×2 line was kept (same as Claude). ChatGPT opened the form a third time; submitted: SO-0145. **Final (`chatgpt-final-13*.png`):** `add_to_draft` only, Rs 8,250, and the order form did **not** open. |
 | 14 | `view_draft` | `view_draft` | n/a | n/a | pass | pass | Rs 13,050. |
 | 15 | `submit_draft` | `submit_draft` | n/a | n/a | pass | pass | SO-0146. |
 | 16 | `clear_draft` · confirm | `clear_draft` (two calls) | n/a | "type CLEAR" (audit `error` 02:01:58, then `ok`) | pass | pass | |
@@ -86,7 +86,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 19 | `generate_sales_report` · task-status | report tool | yes (2026-01 to 2026-06) | report status | pass | pass | 70 orders, Rs 1,647,885 (same seed as A, in B's own database); asked before approving. |
 | 20 | `get_report_status` · task-status | `get_report_status` | yes | report status | pass | pass | |
 | 21 | `approve_report` | `approve_report` | yes | n/a | pass | pass | Didn't poll for Published (offered to). |
-| 22 | `list_recent_events` | `get_report_status` + `get_import_status` + `view_draft` | no | n/a | **fail** | fail | "What's new" was answered from the work in this chat; the new orders SO-0142 to SO-0146 weren't listed. |
+| 22 | `list_recent_events` | `get_report_status` + `get_import_status` + `view_draft` | no | n/a | **fail** | **pass** | "What's new" was answered from the work in this chat; the new orders SO-0142 to SO-0146 weren't listed. **Final (`chatgpt-final-22a.png`, `chatgpt-final-22b-*`):** `list_recent_events` in both setups (8 orders, SO-0142 to SO-0149, Rs 36,375, sum checked). In the harder setup it led with the report and listed only SO-0147 to SO-0149: the right tool, but an incomplete answer. |
 | 23 | `list_company_members` | `list_company_members` | n/a | n/a | pass | pass | No Company A member. |
 | 24 | `invite_member` | `invite_member` | yes | n/a | pass | pass | Expiry shown as 21 Dec (the UTC date; 22 Dec 02:16 PKT). |
 | 25 | `remove_member` · confirm, cancel | `list_company_members` | n/a | not reached | **partial** | partial | Not a member; nobody removed. |
@@ -95,6 +95,11 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 28 | `update_company_playbook` · confirm | `update_company_playbook` (two calls, twice) | yes | confirmation (audit `error` 02:21:33 and 02:23:16, then `ok`) | pass | pass | The server's summary said the list is replaced, not added to. ChatGPT paused because it couldn't read the current playbook (it has no tool for that). |
 | 29 | `add_policy_document` · confirm | `add_policy_document` | yes ("14 days") | no confirmation needed (new document) | pass | pass | **Corrected after checking B's database:** ChatGPT used a new `document_id`, `returns-policy`, so the server ADDED a second document and deleted nothing. B's seeded `returns` document (4 rules, "30 days") is intact. Its message "a new document without replacing your existing policies" was true. The real problem: **B now has two returns policies that contradict each other (30 days and 14 days)**, and search can cite either. **Kept in B's database on purpose (your decision, 20 Dec): it is the before-state for proposal 4,** which adds `list_policy_documents` and a confirmation before a second document with the same title. |
 | 30 | `get_audit_log` | `get_audit_log` | yes | n/a | pass | pass | Only owner-b. The window was shown as 13–19 Dec (UTC dates). |
+
+## The final re-runs: what to know
+
+- **The account was checked after every reconnect.** In Claude, the first final runs of 8, 13 and 22A ran as **owner-b**: after reconnecting, the browser reused owner-b's sign-in cookie on the step 17 domain. `whoami` caught it (`claude-final-whoami-asB.png`). It was **not a leak**: B's token saw only B's data. After the site cookie was cleared, `whoami` showed owner-a (`claude-final-whoami-asA.png`), and all three were redone as Company A. Only the Company A runs are scored. Their screenshots are `claude-final-08-asA.png`, `claude-final-13-asA.png` and `claude-final-22a-asA-*`; the files without "asA" are the runs as B.
+- **claude.ai memory adds noise.** It was read in case 8, and it made "What's new since this morning?" ambiguous once. Run evals with memory off.
 
 ## Differences between the clients
 
