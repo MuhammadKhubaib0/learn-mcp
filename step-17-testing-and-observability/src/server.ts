@@ -376,12 +376,32 @@ const isoDate = (field: string) =>
 
 const cell = z.union([z.string(), z.number(), z.null()]);
 
+/**
+ * Step 17 (eval case 8): server instructions, sent with server/discover. They
+ * are only about which tool to choose, for the requests the manual eval showed
+ * clients getting wrong. Why: with 30 tools, claude.ai first searches for which
+ * tools to load, so a tool whose name doesn't match the request (compare_designs
+ * for "why did we stop using the spreadsheet?") may never be loaded, and then
+ * its description is never read. Instructions reach the client before that
+ * search. Keep them short; test/tool-contract.test.ts checks the length and
+ * that every tool named here exists.
+ */
+export const SERVER_INSTRUCTIONS = [
+  "Stockroom: sales tools for the signed-in user's company. Choosing a tool:",
+  "- Why the company stopped keeping sales in one big spreadsheet, or why the old file's figures differed: compare_designs.",
+  "- \"What's new?\" or what happened recently: list_recent_events (the report, import and draft status tools show only one job).",
+  "- \"Start\" or build an order over several messages: add_to_draft, then submit_draft. Everything given at once: create_order. The user wants to pick the items: open_order_form.",
+  "- Sales rules (discounts, returns, credit, approvals): search_sales_policy.",
+].join("\n");
+
 export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-17",
     version: "0.10.0",
   }, {
+    // Step 17: a short tool-choice guide for the client (see SERVER_INSTRUCTIONS).
+    instructions: SERVER_INSTRUCTIONS,
     // Step 16: a confirmation's requestState is checked (HMAC, expiry, and the
     // company, user and client it was minted for) BEFORE any handler runs; a
     // bad one is answered "-32602 Invalid or expired requestState" by the SDK.

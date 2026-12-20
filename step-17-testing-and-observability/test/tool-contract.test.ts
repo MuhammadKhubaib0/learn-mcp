@@ -13,13 +13,15 @@
 // - each screen is linked from exactly the tools that should open it;
 // - every handler is withTenant(<its own name>) (ARCHITECTURE.md rule 6);
 // - no tool's input names a company or a user, and every input schema is
-//   strict (ARCHITECTURE.md rule 10; the live version is in tenant.test.ts).
+//   strict (ARCHITECTURE.md rule 10; the live version is in tenant.test.ts);
+// - server/discover sends the short tool-choice instructions, and every tool
+//   they name exists (so a rename can't leave them pointing at nothing).
 // It builds the server in the Workers runtime and reads what tools/list would
 // send, so it needs no database, no sign-in and no network.
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { WRAPPED_TOOL, createServer } from "../src/server";
+import { SERVER_INSTRUCTIONS, WRAPPED_TOOL, createServer } from "../src/server";
 import { WIDGET_URIS } from "../src/widgets";
 
 type Annotations = { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
@@ -148,5 +150,17 @@ describe("the tool contract (offline)", () => {
     expect(named, "input fields naming a company, tenant or user").toEqual([]);
     expect(notStrict, "input schemas that don't refuse unknown fields").toEqual([]);
     expect(schemas()).toHaveLength(TOOLS.length);
+  });
+
+  it("9. server/discover sends short tool-choice instructions, and every tool they name exists", () => {
+    // What the SDK answers to server/discover (protocol 2026-07-28).
+    const discover = (createServer().server as unknown as { _ondiscover: () => { instructions?: string } })._ondiscover();
+    expect(discover.instructions).toBe(SERVER_INSTRUCTIONS);
+    expect(SERVER_INSTRUCTIONS.length, "instructions stay short").toBeLessThanOrEqual(700);
+    // The eval failures they're for: case 8, case 22 and case 13.
+    for (const tool of ["compare_designs", "list_recent_events", "add_to_draft"]) expect(SERVER_INSTRUCTIONS).toContain(tool);
+    const named = SERVER_INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) expect(TOOLS, `instructions name ${name}, which isn't a tool`).toContain(name);
   });
 });
