@@ -1,6 +1,6 @@
 # Step 17 notes: Testing, Evals and Observability
 
-**Live server:** not deployed yet.
+**Live server:** https://learn-mcp-step-17.kmtmf54mvm.workers.dev/mcp (version `4d881368`, 21 December)
 
 **Defence video:** not needed, step 17 is not a milestone.
 
@@ -445,3 +445,39 @@ After commit `ca5d81b` (the descriptions for eval cases 8, 13 and 22, and the `n
 
 - **Check `whoami` after every reconnect.** After I reconnected in claude.ai, the browser reused **owner-b's** sign-in cookie on the step 17 domain, so the first final runs of 8, 13 and 22A ran as Company B. `whoami` caught it. It wasn't a leak: B's token saw only B's data, which is the tenant isolation working. I cleared that site's cookie, reconnected (`whoami`: owner-a, shared database) and redid all three as Company A. Only those runs are scored. With two test accounts in one browser, the account a client connects with is whichever sign-in cookie the server's domain still has, not the one you meant. So the first prompt after any reconnect is `whoami`; a private window for each account also avoids it.
 - **Turn claude.ai memory off for evals.** Memory was read in case 8 ("Learn MCP Bootcamp, FDE Hackathon"), and once it made "What's new since this morning?" ambiguous: Claude asked which topic (scholarships, a food business, news) before using Stockroom. That's noise from the client, not the server, and a clean eval needs neither memory nor other connectors (Gmail matched "draft" in the first pass).
+
+## Redeploy with the server instructions (20 December, 20:02 UTC / 21 December, 01:02 PKT)
+
+After commit `b11ddfe` (the server instructions for eval case 8), step 17 was redeployed with `--profile step16` (account `e1139bdd…`). It took three tries:
+1. **19:45 UTC:** `fetch failed`, a network drop before the upload finished.
+2. **Straight after:** Cloudflare refused the Workflow step with `[10105] workflows.api.error.authentication.not_entitled`, 403 Forbidden.
+   - Neither try made a new version or deployment: version `44772b96` stayed live and answering, and the Workflow had no errored instances.
+   - The profile's sign-in was valid, and the same profile had deployed the same Workflow an hour before.
+3. **After a 10-minute wait** (my decision: one retry, and a new sign-in only if 10105 came back), the retry **worked**, with no new sign-in and nothing else changed.
+
+So the 10105 looks like a temporary refusal on Cloudflare's side, probably linked to the network drop. That isn't confirmed. If it happens again: wait and retry once, and change no token, permission or Workflow.
+
+- **New version:** `4d881368-8e62-47f0-935d-c707e83a78e8` (it replaces `44772b96`).
+- **Checks:** `POST /mcp` with no token gives **401**, and the metadata lists the three Stockroom scopes. `BETTER_AUTH_SECRET` and `REQUEST_STATE_SECRET` are still set (names only). The Workflow `learn-mcp-step-17-sales-report` was updated (modified 20:02:59 UTC), with 0 errored instances.
+- **Next:** reconnect both clients (check `whoami` first, memory off), then re-run Claude case 8 to see whether the instructions get `compare_designs` loaded.
+
+**Claude case 8 re-run after `4d881368`** (21 December, about 01:20 PKT; owner-a checked with `whoami`, claude.ai memory off): **pass**. `compare_designs` was called four times (`monthly_revenue`, `customer_cities`, `product_categories`, `customer_count`), and the answer explained the old spreadsheet's errors from Company A's own data. Evidence: `evals/screenshots/claude-final2-whoami.png`, `claude-final2-08-1.png` and `-2.png`. `claude-final2-08-3-extra.png` isn't scored: it shows the client's "Continue without this connector" button, pressed afterwards.
+
+**Final eval totals:**
+
+| Client | First pass | Final |
+| --- | --- | --- |
+| Claude (A) | 26 pass, 2 fail, 2 partial | **28 pass, 0 fail, 2 partial (18, 25)** |
+| ChatGPT (B) | 27 pass, 1 fail, 2 partial | **29 pass, 0 fail, 1 partial (25)** |
+
+The partials that are left are eval-set problems, not tool problems:
+- **Case 25** needs a real second member, so the confirm-and-cancel path is reached.
+- **Claude case 18** answered correctly from a call it made a turn earlier.
+
+Proposal 13 covers both.
+
+**Lesson: a description can't help a tool the client never loads.** In a server with 30 tools, claude.ai first searches for which tools to load, and only the loaded tools' descriptions reach the model.
+- **What happened:** for "why did we stop keeping sales in one big spreadsheet?", the search loaded "the stockroom policy and business tools", and `compare_designs` wasn't among them. So the better description (commit `ca5d81b`) changed nothing in Claude, though it helped where the tool was already loaded.
+- **What fixed it:** the **server instructions** (commit `b11ddfe`), a five-line tool-choice guide sent with `server/discover`. They reach the client before that search, and the tool was then loaded and chosen.
+- **The rule from now on:** fix a wrong choice between tools that are both loaded with their descriptions. Fix a tool that is never found with the server instructions or the tool's name. The eval tells the two apart: look at what the tool search loaded, not only at which tool was called.
+

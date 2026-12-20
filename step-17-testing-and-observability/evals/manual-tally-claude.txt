@@ -75,3 +75,9 @@ final-22a (owner-a) | no tool; claude.ai memory (scholarships, Karachi Foods, ne
 final-22a (owner-a, after "Stockroom") | list_recent_events | only Company A orders SO-0142..0147 (Daily Needs 2,890, Green Valley 7,760...), 12:27-12:40 AM 20 Dec; nothing new since morning | PASS (final, after one clarifying turn caused by claude.ai memory)
 final-22b (owner-a, harder setup) | turn 1 get_report_status (Published widget); turn 2 list_recent_events | A orders SO-0142..0147 only, flagged Nov-dated late entries | PASS
 CLAUDE FINAL: 08 FAIL (tool not loaded by tool search - needs rename/merge), 13 PASS, 22 PASS (both setups). Final totals Claude: 27 PASS, 1 FAIL (08), 2 PARTIAL (18, 25)
+
+RE-RUN after server-instructions deploy 4d881368 (21 Dec ~01:20), memory off, owner-a
+final2 whoami | owner-a, shared | OK
+final2-08 | compare_designs x4 (monthly_revenue, customer_cities, product_categories, customer_count) | revenue under-count (5 multi-product cells, Jul 337,610 vs 419,240), Madina Store two cities, Al Noor counted twice (14 vs 13), Black Tea two categories | PASS (final) - fixed by server instructions
+(extra: user then clicked the client's "Continue without this connector" chip; Claude answered generically without Stockroom - client UI, not scored)
+CLAUDE FINAL: 28 PASS, 0 FAIL, 2 PARTIAL (18, 25)

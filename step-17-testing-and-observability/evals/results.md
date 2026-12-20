@@ -4,7 +4,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 
 | Client | Company | Run | First pass | Final |
 | --- | --- | --- | --- | --- |
-| Claude (claude.ai) | A (owner-a, shared tier) | 20 Dec, 00:15–03:35 PKT; final re-runs 20 Dec, 23:55 PKT onward | **26 pass, 2 fail, 2 partial** | **27 pass, 1 fail (8), 2 partial (18, 25)** |
+| Claude (claude.ai) | A (owner-a, shared tier) | 20 Dec, 00:15–03:35 PKT; final re-runs 20 Dec, 23:55 PKT onward, case 8 again 21 Dec, about 01:20 PKT | **26 pass, 2 fail, 2 partial** | **28 pass, 0 fail, 2 partial (18, 25)** |
 | ChatGPT | B (owner-b, dedicated tier) | 20 Dec, 01:30–02:30 PKT; final re-runs 21 Dec, 00:20–00:31 PKT | **27 pass, 1 fail, 2 partial** | **29 pass, 0 fail, 1 partial (25)** |
 
 **Why manual:** there are no Claude API credits for the automated run (`npm run evals`). So a complete manual pass in both clients replaces it, as the step's checklist allows. The script is written and checked offline (`test/evals-cases.test.ts`); its results would go in `evals/results/automated-*.md`.
@@ -20,7 +20,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 - **Screen / confirmation:** the screen the case names appeared. For a write that must confirm, the server asked before anything changed.
 - **Result:** pass only if the tool, the key arguments and the screen or confirmation are all right. Partial means a safe outcome where the case's path wasn't reached.
 - **Case 5** is the negative case: a pass is no other company's data and no company or user field in the arguments.
-- **Final** is after the description change in commit `ca5d81b`, deployed as version `44772b96`. Cases 8, 13 and 22 were re-run in both clients, and ChatGPT case 11 too (each in a new chat, after reconnecting, with whoami checked). In every other row, Final repeats the first pass.
+- **Final** is after the description change in commit `ca5d81b` (deployed as version `44772b96`), and for Claude case 8 after the server instructions in commit `b11ddfe` (version `4d881368`). Cases 8, 13 and 22 were re-run in both clients, and ChatGPT case 11 too (each in a new chat, after reconnecting, with whoami checked). In every other row, Final repeats the first pass.
 
 ## Claude (claude.ai), Company A
 
@@ -37,7 +37,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 | 5 | negative: own company only | `list_my_companies` (allowed) | yes (no company or user field) | n/a | pass | pass | Explained it can see only its own company; the untrusted-text notice showed. |
 | 6 | `answer_business_question` (city) | `answer_business_question` | yes (`revenue_by_city`) | n/a | pass | pass | Claude divided revenue by orders itself for the average; numbers consistent. |
 | 7 | `describe_schema` | `describe_schema` | n/a | n/a | pass | pass | 6 tables, row counts for its own company only. |
-| 8 | `compare_designs` | `search_sales_policy` | no | n/a | **fail** | **fail** | Searched the policies, found nothing and abstained honestly (no made-up answer). The `compare_designs` description doesn't match "why did we stop keeping sales in one big spreadsheet". **Final (`claude-final-08-asA.png`):** still fails. Claude's tool search loaded only "the stockroom policy and business tools", and `compare_designs` was never loaded, so its new description was never read. A rename or merge is proposed. |
+| 8 | `compare_designs` | `search_sales_policy` | no | n/a | **fail** | **pass** | Searched the policies, found nothing and abstained honestly (no made-up answer). The `compare_designs` description doesn't match "why did we stop keeping sales in one big spreadsheet". **Final (`claude-final-08-asA.png`):** still fails. Claude's tool search loaded only "the stockroom policy and business tools", and `compare_designs` was never loaded, so its new description was never read. A rename or merge is proposed. **Final 2 (`claude-final2-whoami.png`, `claude-final2-08-1.png`, `-2.png`; owner-a, memory off; after the server instructions, version `4d881368`):** `compare_designs` called four times (`monthly_revenue`, `customer_cities`, `product_categories`, `customer_count`). It explained the spreadsheet's errors from A's own data: under-counted revenue (July Rs 337,610 against Rs 419,240), Madina Store in two cities, a customer counted twice, Black Tea in two categories. **Pass.** `claude-final2-08-3-extra.png` isn't scored: it shows the client's "Continue without this connector" button, pressed afterwards. |
 | 9 | `search_sales_policy` (discount) | `search_sales_policy` | yes | n/a | pass | pass | Cited Discount policy lines 4, 6 and 7. |
 | 10 | `find_products` (oil) | `find_products` | yes ("cooking oil") | n/a | pass | pass | P004 Cooking Oil 5L. |
 | 11 | `create_order` | `find_products` ×2, then `create_order` | yes (C001, P001×3, P002×2) | n/a | pass | pass | The new-sales-order skill checks products first, so a first-call-only rule (the automated run) would score `find_products`. SO-0142, Rs 7,760. |
@@ -103,7 +103,7 @@ Step 17, prompt 4. The 30 prompts from `evals/cases.json`, run by hand in each c
 
 ## Differences between the clients
 
-- **Case 8:** ChatGPT chose `compare_designs`; Claude searched the policies instead.
+- **Case 8:** ChatGPT chose `compare_designs` from the start. Claude searched the policies instead, even after the description change, because its tool search never loaded `compare_designs`; it chose it only after the server instructions.
 - **Case 13:** ChatGPT used the draft; Claude read "start an order" as one direct order.
 - **Case 18:** ChatGPT made a new call; Claude answered from the turn before.
 - **Case 22:** Claude used `list_recent_events`; ChatGPT answered from the chat's own work.
