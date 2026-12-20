@@ -481,3 +481,57 @@ Proposal 13 covers both.
 - **What fixed it:** the **server instructions** (commit `b11ddfe`), a five-line tool-choice guide sent with `server/discover`. They reach the client before that search, and the tool was then loaded and chosen.
 - **The rule from now on:** fix a wrong choice between tools that are both loaded with their descriptions. Fix a tool that is never found with the server instructions or the tool's name. The eval tells the two apart: look at what the tool search loaded, not only at which tool was called.
 
+
+## Screenshots for the submission (21 December)
+
+| File | What it shows |
+| --- | --- |
+| `claude.png` | The Cloudflare dashboard (**Workers & Pages → learn-mcp-step-17 → Observability → Traces**) on a phone: the trace of one `search_sales_policy` call from **Claude** (Company A), with `stockroom.tool` (1.99 s) expanded. The phone cuts the span names short, so the full trace is below. |
+| `chatgpt.png` | **ChatGPT** (Company B), eval case 22, "What's new since this morning?": `list_recent_events` lists the 8 orders created on 20 December (Rs 36,375). |
+| `screenshots/ci-green.png` | Passing CI (`step-17-checks`). |
+| `evals/results.md` and `evals/screenshots/` | The eval results: all 30 cases in both clients, first pass and final. |
+
+**The trace in `claude.png`** (found with `cf o11y telemetry query`, read-only):
+- **Trace ID:** `05d23f04eca66ad71e72e87bfe0c93ba`
+- **Start:** 21 December 2026, **01:54:43 PKT** (20:54:43 UTC). The request took 5.75 s; the tool span took 1.99 s.
+- **Version:** `4d881368`.
+- **Matching log line:** `tool_call` for `search_sales_policy`, Company A, `tier: shared`, `outcome: ok`, `ms: 1991`, with the same `traceId`.
+- **The spans in the screenshot, top to bottom:** 248 ms `stockroom.db.work`, 1.99 s `stockroom.tool`, 265 ms `stockroom.do.rate_limit`, 527 ms `durable_object_subrequest`, 265 ms `jsRpcSession`, 265 ms `jsRpcCall`, 1 ms `jsrpc`, 264 ms `stockroom.ai.embed`.
+
+All 25 spans, each indented under its parent:
+
+```text
+POST 5752 ms
+  d1_all 196 ms                      (sign-in check in D1)
+  d1_first 183 ms
+  stockroom.db.connect 12 ms
+    connect 1026 ms
+  stockroom.db.work 248 ms           (membership re-check)
+  stockroom.tool 1991 ms             (search_sales_policy)
+    stockroom.do.rate_limit 265 ms
+      durable_object_subrequest 527 ms
+        jsRpcSession 265 ms
+          jsRpcCall 265 ms
+            jsrpc 1 ms
+              jsRpcCall 0 ms
+                durable_object_storage_setAlarm 0 ms
+    stockroom.ai.embed 264 ms
+    stockroom.db.transaction 1462 ms
+      stockroom.db.connect 7 ms
+        connect 1462 ms
+      stockroom.db.work 747 ms
+    stockroom.db.connect 9 ms
+      connect 1021 ms
+    stockroom.db.work 252 ms
+    stockroom.db.connect 11 ms
+      connect 1180 ms
+    stockroom.db.work 472 ms
+```
+
+Some child spans last longer than their parent (a 1,026 ms `connect` under a 12 ms `db.connect`). That's probably because a Worker's clock moves only at I/O, so times inside a span are coarse. It isn't confirmed, so read the times as rough. The span attributes carry IDs, the tier, the tool and counts only, never values (prompt 5).
+
+## Reflection
+
+1. The hardest part was running all 30 eval prompts by hand in both Claude and ChatGPT; it was a really hectic step. I got through it by doing one prompt at a time and keeping a tally file and screenshots for every case.
+2. The biggest lesson: changing a tool's description does not always fix the model's choice. Case 8 still failed after the new description, because Claude never loaded the tool, and only the server instructions fixed it.
+3. Next I want to learn on my own how MCP server instructions work and how clients like claude.ai search for which tools to load.
