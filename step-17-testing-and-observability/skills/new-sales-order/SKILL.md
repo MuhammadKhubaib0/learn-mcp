@@ -2,7 +2,7 @@
 name: new-sales-order
 description: Takes a new sales order for the signed-in user's company with the Stockroom tools, from finding the customer and products to checking the company's rules and creating the order once. Use it when the user wants to create, place, enter or record an order, or asks what they need to place one.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   server: learn-mcp-step-17
 ---
 
@@ -10,7 +10,9 @@ metadata:
 
 Follow these steps in order. Use only IDs the Stockroom tools returned; never guess a customer or product ID, and never pass a company, tenant or user ID (the server already knows the company from the sign-in).
 
-## 1. Form or chat?
+## 1. Draft, form or chat?
+
+If the user says "start" or "build" an order, or will add items over several messages ("start an order for C003 and add 5 of P003"), use the draft instead of this skill's steps: `add_to_draft` now, `view_draft` to show it, and `submit_draft` when they are done. Don't call `create_order` for a draft.
 
 If the user hasn't given the customer, every product and every quantity, or asks for a form, call `open_order_form` and stop: the user picks everything and presses Create order on the form, which creates the order itself. Don't call `create_order` afterwards for the same order.
 
