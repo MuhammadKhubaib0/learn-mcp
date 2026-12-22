@@ -4,6 +4,7 @@
 // default the test file's own signed-in user (test/oauth.ts), or a token the
 // test passes in to act as someone else.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { exports } from "cloudflare:workers";
 import { expect } from "vitest";
 import { defaultConnection } from "./oauth";
@@ -25,19 +26,17 @@ export type Fetch = (request: Request) => Promise<Response>;
 const workerFetch: Fetch = (request) => exports.default!.fetch(request);
 
 // The token to send: the one a test chose with asUser(), or the default user's.
-let currentToken: string | undefined;
-export async function asUser<T>(token: string, run: () => Promise<T>): Promise<T> {
-  const previous = currentToken;
-  currentToken = token;
-  try {
-    return await run();
-  } finally {
-    currentToken = previous;
-  }
+// Each asUser() call keeps its token in its own async context, not a shared
+// variable. A shared one leaked between overlapping calls: a timed-out attempt
+// still running in the background put back a stale token, and the retry's call
+// went out as another user (step 18, NOTES.md; test/mcp-client.test.ts).
+const tokenScope = new AsyncLocalStorage<string>();
+export function asUser<T>(token: string, run: () => Promise<T>): Promise<T> {
+  return tokenScope.run(token, run);
 }
 
 export async function bearer(): Promise<Record<string, string>> {
-  return { authorization: `Bearer ${currentToken ?? (await defaultConnection()).accessToken}` };
+  return { authorization: `Bearer ${tokenScope.getStore() ?? (await defaultConnection()).accessToken}` };
 }
 
 async function post(headers: Record<string, string>, body: unknown, fetch: Fetch = workerFetch): Promise<unknown> {

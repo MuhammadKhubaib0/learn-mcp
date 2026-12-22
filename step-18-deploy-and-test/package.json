@@ -12,6 +12,7 @@
     "dev": "cf dev --mode development",
     "pretest": "npm run build",
     "test": "vitest run",
+    "test:offline": "vitest run --silent=false test/user-state.test.ts test/imports.test.ts test/reports.test.ts test/tasks.test.ts test/events.test.ts test/webhooks.test.ts test/scopes.test.ts test/inputs.test.ts test/names.test.ts test/confirm.test.ts test/secrets.test.ts test/tokens.test.ts test/redirects.test.ts test/limits.test.ts test/injection.test.ts test/tool-contract.test.ts test/widget-helpers.test.ts test/observe.test.ts test/evals-cases.test.ts test/mcp-client.test.ts",
     "evals": "node --env-file-if-exists=.dev.vars scripts/evals.ts",
     "check:architecture": "bash scripts/check-architecture.sh",
     "typecheck": "npm run build && cf workers types --mode development && tsc && tsc -p widgets",

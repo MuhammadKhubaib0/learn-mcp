@@ -61,6 +61,7 @@
   - **`--provision=false` on every deploy.** `cf deploy` provisions missing resources by default, and step 18's resources are made on purpose, so a missing one should fail, not be created silently.
   - **A build carries its environment.** `cf` refuses to deploy a build in another mode ("The Build Output was created with mode \"production\", but this command requested mode \"staging\""). So a staging build can't reach the production Worker.
   - **Checked:** each mode's build, with a prebuilt dry run, binds its own D1, KV, Hyperdrive, queues, Workflow, rate limits and `BETTER_AUTH_URL`.
+- **Offline test list:** `npm run test:offline` runs step 17's CI list (19 files) plus `test/mcp-client.test.ts`, so 20 files. Prompt 4's workflow will call this script, so the list lives in one place.
 - **CI (prompt 4, decided now):** the deploy jobs run only when files under `step-18-deploy-and-test/` change (path filters). Every step lives on `main`, so a later step's push must never deploy step 18.
 - **The queue consumer** is told only the queue's name, so `src/queue-names.ts` lists every environment's exact names, so it can tell the events queue from the imports queue, and a dead-letter queue from its main queue.
 
@@ -183,8 +184,18 @@ Each call was made in a new chat, with only the staging connector on. The screen
 - **Timeouts:** 5 in `company-admin`, 2 in `imports`, 2 in `cross-tenant`.
 - **Connection errors:** 2 in `imports` ("Connection terminated unexpectedly", "proxy request failed").
 - **One assertion message, on a retry:** `company-admin` settings test, attempt 2. Its first attempt had timed out. On attempt 2, the confirmed `update_company_settings` call got "That confirmation_token isn't valid" where the test expected "Missing: …". Attempt 3 passed, and so did the rerun.
-  - **Cause not found.** My first guess, a single-use token spent by the earlier attempt, doesn't fit: each attempt signs up new users, so it gets new tokens.
-  - **Open item:** to look into before the production release, because a confirmation token refused for the right user would be a real bug.
+  - **Cause found (23 December), in the test client, not the server.**
+    - **What the logs show:** attempt 2's first `update_company_settings` call, which mints the token, went out as user `ioUcj1…`. Its confirm call went out as `9vxHJQ…`, a user from the `remove_member` test that kept timing out.
+    - **Why:** the test client keeps the bearer in one module-level variable (`currentToken` in `test/mcp-client.ts`). `asUser()` sets it and puts back the previous value when it ends. When Vitest times out an attempt, that attempt keeps running in the background. Its `asUser()` calls overlap the retry's, and whichever ends first puts back a stale token. So the retry's confirm call carried another user's bearer.
+    - **The server did the right thing:** the seal is bound to company, user and client, so `codec().verify` refused it (the `bind` check) and nothing changed.
+    - **Reproduced** with a throwaway offline test (deleted after): overlapping `asUser("A")` and `asUser("B")` calls, where A ends first, send `Bearer OUTER` instead of `Bearer B`.
+    - **Isolation runs:** the settings test 3 times, 3/3 passed; `confirm.test.ts` 13/13, no failed attempts.
+  - **Can it happen to a real user?** No. Every real request carries its own bearer, and the server keeps no "current user" between requests. The only place this shared state exists is the test client.
+  - **Fixed (23 December), in test code only; no server code changed:**
+    - **The fix:** `asUser()` keeps each caller's token in an `AsyncLocalStorage` scope, not a shared variable.
+    - **The new offline test**, `test/mcp-client.test.ts`, has 2 cases: overlapping calls, and nested calls. Before the fix, the overlap case failed (`expected 'Bearer OUTER' to be 'Bearer B'`); after it, 2/2 pass.
+    - **Then:** typecheck clean; architecture check passed; `npm run test:offline` with no database gave 20 files, 94 passed, 52 skipped; live `company-admin` 10/10 and `confirm.test.ts` 13/13, with no failed attempts.
+  - **The opposite is already proven** in `confirm.test.ts`: another user or company (tests 3, 7, 11, 12), another tool or other arguments (9, 11), reuse (6, 10) and expiry (8) are all refused.
 
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
