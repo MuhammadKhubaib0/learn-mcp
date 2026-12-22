@@ -197,6 +197,62 @@ Each call was made in a new chat, with only the staging connector on. The screen
     - **Then:** typecheck clean; architecture check passed; `npm run test:offline` with no database gave 20 files, 94 passed, 52 skipped; live `company-admin` 10/10 and `confirm.test.ts` 13/13, with no failed attempts.
   - **The opposite is already proven** in `confirm.test.ts`: another user or company (tests 3, 7, 11, 12), another tool or other arguments (9, 11), reuse (6, 10) and expiry (8) are all refused.
 
+## CI/CD (prompt 4, 23 December)
+
+**The workflow:** `.github/workflows/step-18-ci.yml`. It runs only when `step-18-deploy-and-test/**` or the workflow file itself changes. Every step lives on `main`, so this stops a later step's push from running or deploying step 18.
+
+| Job | When | What |
+| --- | --- | --- |
+| `offline` | every push and PR | typecheck, the architecture check, the retrieval question set, `npm run test:offline` |
+| `database` | every push and PR | every test (cross-tenant included) against a throwaway Postgres 18 + pgvector container; fails if any test is skipped; no secrets, never Neon or Cloudflare |
+| `deploy-staging` | push to `main`, after both | `npm run build:staging`, then `cf deploy --prebuilt --mode staging --provision=false`, then `npm run smoke:staging` |
+| `eval-gate` | after staging | no `ANTHROPIC_API_KEY`: passes with "Eval gate skipped …" in the run summary (decision 2) |
+| `deploy-production` | after the eval gate, **only once I approve** in the `production` environment | `npm run build:production`, then `cf deploy --prebuilt --mode production`, then `npm run smoke:production` |
+
+**How the deploys work:**
+- **One build per environment.** Each deploy job builds and deploys in the same job, so it ships exactly what it built. `cf` refuses a build made in another mode.
+- **No `--profile` in CI.** `cf` reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the GitHub environment's secrets instead.
+- **CI never uploads Worker secrets.** They're already on each Worker, and a new version keeps them. I'll check this after the first CI deploy (names only).
+- **Each version is tagged** with the commit's short SHA, so a rollback (prompt 6) can name it.
+
+**Smoke test** (`scripts/smoke.ts`): no token, no secret, and it changes nothing. It checks:
+- `/mcp` without a token gives 401, and `WWW-Authenticate` names this environment's metadata;
+- the metadata's resource is this environment's `/mcp`;
+- the authorization server is this environment's own `/api/auth`;
+- the three Stockroom scopes are listed.
+
+It retries for up to about 30 s, because a fresh version takes a moment to spread.
+
+**The cross-tenant suite against staging** (`npm run test:staging`) runs on my machine only, and it's the step before I approve a production deploy.
+- **Why not in CI:** it needs staging's owner strings, and no CI holds an owner string.
+- **How:** it runs the same suite locally, with the business database pointed at the `step-18-staging` branches (the connector as `stockroom_app`). `vitest.config.ts` accepts only `.dev.vars` or `.dev.vars.staging`, so the tests can never be pointed at production.
+- **What it does to staging:**
+  - it adds new test companies, signed up in the local D1, so they can't sign in to staging;
+  - its clean-up hooks then **DELETE those test companies' rows**, each one `where org_id = <a company the test created>`;
+  - staging's companies A and B are never touched.
+- **First run (23 December), after I said yes:**
+  - **Checked first, in the code:** every clean-up `DELETE` filters on `where org_id = $1`, with `co.a.orgId` or `co.b.orgId`. That covers `cleanUp` and `setCatalog` in `test/tenancy/fixtures.ts` and `deleteCompany` in `test/owner-db.ts`. Those two companies are signed up by `makeCompanies()` in this run's own throwaway local D1, so they have new random IDs and can't be staging's A or B. The only other owner write, `closeOpenReports`, is filtered the same way.
+  - **Result:** 35 of 35 passed in 14 minutes, with **no failed attempts and nothing skipped**. The suite skips when its database strings are missing, so this is proof it ran against staging.
+  - **Before and after** (read-only, both staging branches, every table with `org_id` in `public` and `staging`): **identical**.
+    - A has 141 orders on shared; B has 141 orders on enterprise. Their customers, products, order items, policies, `staging.flat_sales`, audit rows and B's `tenants` row are all unchanged.
+    - The number of companies with orders is still 7 on shared and 4 on enterprise, so the test companies' rows were cleaned up as well.
+
+**Checked locally** (23 December):
+- Typecheck clean; architecture check passed.
+- `npm run test:offline` with `.dev.vars` moved aside, as in CI: 20 files, 94 passed, 52 skipped.
+- `npm run smoke:staging`: all 6 checks ok.
+- `npm run smoke:production` fails today, as it should: production isn't deployed.
+- `STOCKROOM_TEST_VARS=.dev.vars.production` is refused.
+- The default `.dev.vars` still works: `confirm.test.ts` passed 13/13 on step-18-dev.
+- The workflow YAML parses: 5 jobs, the path filters, and deploys only on a push to `main`.
+- **Not provable here:** the GitHub run itself, and whether the Cloudflare token has every permission a deploy needs. The first GitHub run after the push will show both.
+
+**What I set up by hand,** none of it in this repo:
+- a Cloudflare API token scoped to account `e1139bdd…` only;
+- the GitHub environments `staging` and `production` (with me as required reviewer, `main` only), each with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as environment secrets.
+
+**Next commit:** the choice-only eval mode for CI, with its own test. Until then, setting an API key makes the eval gate fail on purpose, so it can't pass silently.
+
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
 **What happened:** while setting up the step 18 branches, I pasted a `neondb_owner` connection string for learn-mcp-2 into the Claude chat by mistake. Claude didn't use it, write it to a file or repeat it, and asked me to reset the password.

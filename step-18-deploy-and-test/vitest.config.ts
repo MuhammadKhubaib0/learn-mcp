@@ -16,15 +16,30 @@ const HYPERDRIVE_LOCAL = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRI
 // branch), for the router and cross-tenant tests. Same rule: a placeholder
 // when it isn't set up, and the tests that need it skip.
 const HYPERDRIVE_ENTERPRISE_LOCAL = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE";
+// Which env file: .dev.vars (step-18-dev) by default. Step 18's `npm run
+// test:staging` (scripts/test-staging.ts) sets STOCKROOM_TEST_VARS to
+// .dev.vars.staging, to run the cross-tenant suite against STAGING's Neon data
+// and roles before a production release. Any other file is refused, so the
+// tests can never be pointed at production.
+const VARS_FILE = process.env.STOCKROOM_TEST_VARS || ".dev.vars";
+if (VARS_FILE !== ".dev.vars" && VARS_FILE !== ".dev.vars.staging") {
+  throw new Error(`vitest.config.ts: STOCKROOM_TEST_VARS may only be .dev.vars or .dev.vars.staging, not ${VARS_FILE}.`);
+}
 const devVars = (() => {
   try {
-    return parseEnv(readFileSync(".dev.vars", "utf8"));
+    return parseEnv(readFileSync(VARS_FILE, "utf8"));
   } catch {
     return {} as Record<string, string>;
   }
 })();
-process.env[HYPERDRIVE_LOCAL] ||= devVars[HYPERDRIVE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
-process.env[HYPERDRIVE_ENTERPRISE_LOCAL] ||= devVars[HYPERDRIVE_ENTERPRISE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
+// .dev.vars.staging names the connector strings CONNECTOR_DATABASE_URL and
+// ENTERPRISE_CONNECTOR_DATABASE_URL (they feed Hyperdrive, not the tests), so
+// fall back to those: the tests then reach staging as stockroom_app, the same
+// role the deployed Worker uses.
+process.env[HYPERDRIVE_LOCAL] ||= devVars[HYPERDRIVE_LOCAL] || devVars.CONNECTOR_DATABASE_URL || "postgres://not-configured:none@localhost:5432/none";
+process.env[HYPERDRIVE_ENTERPRISE_LOCAL] ||= devVars[HYPERDRIVE_ENTERPRISE_LOCAL] || devVars.ENTERPRISE_CONNECTOR_DATABASE_URL || "postgres://not-configured:none@localhost:5432/none";
+devVars[HYPERDRIVE_LOCAL] ||= devVars.CONNECTOR_DATABASE_URL ?? "";
+devVars[HYPERDRIVE_ENTERPRISE_LOCAL] ||= devVars.ENTERPRISE_CONNECTOR_DATABASE_URL ?? "";
 
 // The local-only database strings the live tests read from env. Wrangler's
 // test pool loaded all of .dev.vars into env; with cf (config: true) only the

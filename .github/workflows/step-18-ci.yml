@@ -1,0 +1,256 @@
+name: step-18 CI/CD
+
+# Step 18, prompt 4. Runs only when step 18 (or this file) changes, so no other
+# step's push ever runs or deploys step 18 (every step lives on main).
+# 1. offline:           typecheck, the architecture check, the retrieval question
+#                       set, and npm run test:offline (the tests that need no database).
+# 2. database:          every test, the cross-tenant suite included, against a
+#                       throwaway Postgres 18 + pgvector container. No secrets,
+#                       never Neon or Cloudflare.
+# 3. deploy-staging:    main only, after 1 and 2. cf build --mode staging, then
+#                       cf deploy --prebuilt (exactly that build), then the smoke test.
+# 4. eval-gate:         the model-choice evals against this build, when the
+#                       ANTHROPIC_API_KEY secret exists; otherwise a clear skip
+#                       (no API credits: the release uses the manual eval pass).
+# 5. deploy-production: in the GitHub environment "production", which waits for
+#                       the required reviewer's approval. cf build --mode
+#                       production, cf deploy --prebuilt, then the smoke test.
+# The cross-tenant suite against STAGING's data runs on the owner's machine
+# (npm run test:staging) before approving step 5: it needs owner connection
+# strings, and no CI holds one (NOTES.md).
+on:
+  push:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+
+permissions:
+  contents: read
+
+# One deploy per environment at a time; a newer run waits rather than cancels.
+concurrency:
+  group: step-18-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # cf 1.1 needs Node ^22.23, ^24.22 or ^26.12; "24" takes the newest 24.x.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # build (widgets + skills, both git-ignored), cf workers types, tsc, tsc -p widgets.
+      - name: Build, generate types and typecheck
+        run: npm run typecheck
+      # ARCHITECTURE.md rules 1 to 10. Fails on a crossed boundary, a missing
+      # folder or a search that errors.
+      - name: Architecture check
+        run: npm run check:architecture
+      - name: Retrieval question set (test embedder, against the baseline)
+        run: npm run eval:retrieval:ci
+      # The list of test files that need no database lives in one place:
+      # package.json's test:offline (step 17's 19 files plus test/mcp-client.test.ts).
+      - name: Offline tests (no database)
+        run: npm run test:offline
+
+  database:
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    services:
+      postgres:
+        # The same major version and extension as the Neon branches
+        # (server_version 18.7, pgvector 0.8.7, checked read-only on step-17-dev).
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: ci-only-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Build widgets and skills (the server imports them)
+        run: npm run build
+
+      # Rebuild Neon's role layout, as postgres (the container's superuser).
+      # The tests and migrations must NOT run as postgres: a superuser skips
+      # row-level security, so a leak would pass. On Neon (checked read-only):
+      #   neon_superuser  nologin, createrole, createdb, replication, bypassrls
+      #   neondb_owner    login, member of neon_superuser, the same attributes,
+      #                   not a superuser
+      # The migrations then create stockroom_app, stockroom_publisher and
+      # stockroom_auditor themselves, as neondb_owner, exactly as on Neon.
+      - name: Create Neon's roles, two databases and pgvector
+        env:
+          PGUSER: postgres
+          PGPASSWORD: ci-only-superuser
+        run: |
+          psql -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          create role neon_superuser nologin createrole createdb replication bypassrls;
+          create role neondb_owner login password 'ci-only-owner' createrole createdb replication bypassrls in role neon_superuser;
+          create database stockroom owner neondb_owner;
+          create database stockroom_enterprise owner neondb_owner;
+          SQL
+          for db in stockroom stockroom_enterprise; do
+            psql -v ON_ERROR_STOP=1 -d "$db" -c "create extension if not exists vector"
+          done
+
+      # The four localhost strings the tests read (vitest.config.ts takes
+      # MIGRATION_DATABASE_URL and ENTERPRISE_MIGRATION_DATABASE_URL only from
+      # .dev.vars). Git-ignored; it exists only on this runner, for this run.
+      - name: Write the test connection strings (.dev.vars, throwaway)
+        run: |
+          {
+            echo "MIGRATION_DATABASE_URL=postgres://neondb_owner:ci-only-owner@localhost:5432/stockroom"
+            echo "ENTERPRISE_MIGRATION_DATABASE_URL=postgres://neondb_owner:ci-only-owner@localhost:5432/stockroom_enterprise"
+            echo "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://stockroom_app:ci-only-connector@localhost:5432/stockroom"
+            echo "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgres://stockroom_app:ci-only-connector@localhost:5432/stockroom_enterprise"
+          } > .dev.vars
+
+      # 0001 to 0019 on both databases, as neondb_owner, then --status to show
+      # every file is recorded in both.
+      - name: Migrate both databases
+        run: |
+          npm run db:migrate:all
+          npm run db:status:all
+
+      # stockroom_app is a role (cluster-wide), so one password covers both databases.
+      - name: Set the connector's password
+        env:
+          PGUSER: neondb_owner
+          PGPASSWORD: ci-only-owner
+        run: psql -v ON_ERROR_STOP=1 -d stockroom -c "alter role stockroom_app password 'ci-only-connector'"
+
+      # Every test file, now with the database. A JSON report is kept so the
+      # next step can fail the job if any test was skipped: a broken connection
+      # string would otherwise turn the live tests into a quiet pass.
+      - name: All tests, with the database (cross-tenant included)
+        run: npx vitest run --silent=false --reporter=default --reporter=json --outputFile.json=vitest-report.json
+      - name: Fail if any test was skipped
+        if: always()
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("vitest-report.json", "utf8"));
+            const skipped = r.testResults.flatMap(f => f.assertionResults
+              .filter(t => t.status === "skipped" || t.status === "pending" || t.status === "todo")
+              .map(t => f.name.split("/test/")[1] + " > " + t.fullName));
+            console.log(`passed ${r.numPassedTests}, failed ${r.numFailedTests}, skipped ${skipped.length}`);
+            if (skipped.length) { console.log(skipped.join("\n")); process.exit(1); }
+          '
+
+  deploy-staging:
+    needs: [offline, database]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: step-18-deploy-staging
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    env:
+      # cf reads these two; the token is scoped to account e1139bdd only.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # Widgets and skills, then cf build in staging mode.
+      - name: Build for staging
+        run: npm run build:staging
+      # Deploy exactly that build. No --profile (CI has none: the token comes
+      # from the environment) and --provision=false, so a missing resource fails
+      # instead of being created. Worker secrets are already on the Worker and
+      # a new version keeps them; CI never uploads secrets.
+      - name: Deploy the build to staging
+        run: npx cf deploy --prebuilt --mode staging --provision=false --tag "${GITHUB_SHA::7}" --message "CI ${GITHUB_SHA::7}"
+      - name: Smoke test staging
+        run: npm run smoke:staging
+
+  eval-gate:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      # Checked out either way: the steps run in the step folder.
+      - uses: actions/checkout@v4
+      - name: "Skip without an API key (decision 2: the manual eval pass)"
+        if: env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "Eval gate skipped: no ANTHROPIC_API_KEY secret. This release uses the manual eval pass in claude.ai and ChatGPT (NOTES.md)." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Choice-only evals (not built yet)
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          echo "The choice-only eval mode for CI comes in the next commit; until then a set key fails the gate so it can't pass silently." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  deploy-production:
+    needs: eval-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The environment's required reviewer must approve before this job starts.
+    environment: production
+    concurrency:
+      group: step-18-deploy-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Build for production
+        run: npm run build:production
+      - name: Deploy the build to production
+        run: npx cf deploy --prebuilt --mode production --provision=false --tag "${GITHUB_SHA::7}" --message "CI ${GITHUB_SHA::7}"
+      - name: Smoke test production
+        run: npm run smoke:production
