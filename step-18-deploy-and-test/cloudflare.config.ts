@@ -5,7 +5,8 @@
 //   development / test -> local only (cf dev, Vitest): IDs that exist nowhere in
 //                  the account, so an accidental deploy in this mode fails instead
 //                  of binding to staging's or production's data.
-// No mode (a bare `cf deploy`) stops with an error: a deploy must say where it goes.
+// No mode stops with an error: a bare `cf deploy` or `cf build` (which Vite
+// would treat as production) can't pick an environment. A deploy must say where it goes.
 // Every binding is step 18's own, on the third Cloudflare account; nothing is
 // shared with step 16 or 17, and staging shares nothing with production.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
@@ -53,7 +54,18 @@ const STAGES = {
 	},
 } as const;
 
+// Was --mode written on the command line? cf builds through Vite, and Vite
+// defaults the mode to "production" when building, so a bare `cf deploy` or
+// `cf build` arrives here as "production" too. Production must be asked for.
+const modeGiven = process.argv.some((arg) => arg === "--mode" || arg.startsWith("--mode="));
+
 function stageOf(mode: string | undefined): Stage {
+	if (mode === "production" && !modeGiven) {
+		throw new Error(
+			'cloudflare.config.ts: no --mode given, and Vite defaulted to "production". ' +
+				"Pass --mode staging or --mode production explicitly.",
+		);
+	}
 	if (mode === "production" || mode === "staging") return mode;
 	// Vite's dev server says "development"; the Vitest integration says "test".
 	if (mode === "development" || mode === "test") return "development";

@@ -50,13 +50,17 @@
     "embed:enterprise:staging": "node --env-file=.dev.vars.staging --env-file-if-exists=.dev.vars.ai scripts/embed.ts --from ENTERPRISE_MIGRATION_DATABASE_URL",
     "eval:retrieval": "node --env-file-if-exists=.dev.vars.ai scripts/eval-retrieval.ts",
     "eval:retrieval:ci": "node scripts/eval-retrieval.ts --embedder test --check-baseline",
-    "predeploy:staging": "npm run build",
-    "deploy:staging": "cf deploy --mode staging --profile step16",
-    "predeploy:production": "npm run build",
-    "deploy:production": "cf deploy --mode production --profile step16",
     "auth:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000018 --local --dir migrations --mode development --profile step16",
     "auth:migrate:staging": "cf d1 migrations apply 1a38e83f-b7ed-4f37-9076-10a18ac5834f --dir migrations --mode staging --profile step16",
-    "auth:migrate:production": "cf d1 migrations apply c4600fc7-6c9c-48dd-a757-8eee1a8d5092 --dir migrations --mode production --profile step16"
+    "auth:migrate:production": "cf d1 migrations apply c4600fc7-6c9c-48dd-a757-8eee1a8d5092 --dir migrations --mode production --profile step16",
+    "build:staging": "npm run build && cf build --mode staging",
+    "predeploy:staging": "npm run build",
+    "deploy:staging": "cf deploy --mode staging --provision=false --profile step16",
+    "deploy:staging:prebuilt": "cf deploy --prebuilt --mode staging --provision=false --profile step16",
+    "build:production": "npm run build && cf build --mode production",
+    "predeploy:production": "npm run build",
+    "deploy:production": "cf deploy --mode production --provision=false --profile step16",
+    "deploy:production:prebuilt": "cf deploy --prebuilt --mode production --provision=false --profile step16"
   },
   "dependencies": {
     "@better-auth/core": "1.7.29",

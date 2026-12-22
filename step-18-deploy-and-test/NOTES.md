@@ -2,7 +2,7 @@
 
 **Live server (production):** not deployed yet.
 
-**Staging:** not deployed yet.
+**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `113eb5b3`, 22 December)
 
 **Defence video:** step 18 is a milestone, so a project defence is required. Link to come.
 
@@ -45,8 +45,23 @@
 | `development` / `test` | `learn-mcp-step-18-dev` | local only | local only | none (`.dev.vars` strings) | local only | 1821, 1822 |
 
 - **Development mode is local only:** its IDs exist nowhere in the account, so an accidental deploy in that mode fails instead of reaching staging or production data.
-- **No mode stops with an error** (`unknown mode undefined`): a bare `cf deploy` can't pick an environment. So every `cf` command in this folder passes `--mode`, even `d1 create`, because `cf` reads the config for the account.
-- **The deploy scripts** are `npm run deploy:staging` and `npm run deploy:production`. There's no plain `deploy`.
+- **No mode stops with an error.** A bare `cf deploy` or `cf build` can't pick an environment, so every `cf` command in this folder passes `--mode`, even `d1 create`, because `cf` reads the config for the account. **Corrected in prompt 3:**
+  - **The gap:** `cf deploy` and `cf build` go through Vite, which defaults the mode to `"production"`. My first guard only caught a missing mode, so a dry run of a bare `cf deploy` was headed for **production**.
+  - **The fix:** production now also needs `--mode` written on the command line, or the config stops with `no --mode given, and Vite defaulted to "production"`.
+  - **Tested:** a bare `cf deploy --dry-run` and a bare `cf build` both stop. `--mode staging` and `--mode production` work, and Vitest's `test` mode is unaffected.
+- **Scripts (prompt 3):**
+
+  | Script | What it does |
+  | --- | --- |
+  | `npm run deploy:staging` / `deploy:production` | Build and deploy in one go, from my machine. |
+  | `npm run build:staging` / `build:production` | `cf build --mode <env>`, once (CI). |
+  | `npm run deploy:staging:prebuilt` / `deploy:production:prebuilt` | Deploy exactly that build with `cf deploy --prebuilt` (CI). |
+
+  - **No plain `deploy`.**
+  - **`--provision=false` on every deploy.** `cf deploy` provisions missing resources by default, and step 18's resources are made on purpose, so a missing one should fail, not be created silently.
+  - **A build carries its environment.** `cf` refuses to deploy a build in another mode ("The Build Output was created with mode \"production\", but this command requested mode \"staging\""). So a staging build can't reach the production Worker.
+  - **Checked:** each mode's build, with a prebuilt dry run, binds its own D1, KV, Hyperdrive, queues, Workflow, rate limits and `BETTER_AUTH_URL`.
+- **CI (prompt 4, decided now):** the deploy jobs run only when files under `step-18-deploy-and-test/` change (path filters). Every step lives on `main`, so a later step's push must never deploy step 18.
 - **The queue consumer** is told only the queue's name, so `src/queue-names.ts` lists every environment's exact names, so it can tell the events queue from the imports queue, and a dead-letter queue from its main queue.
 
 **Created on 20 December** (all with `--profile step16`):
@@ -85,6 +100,91 @@ The live tests wait for the Neon strings.
 - `.dev.vars.staging` and `.dev.vars.production` hold each environment's `BETTER_AUTH_SECRET`, `REQUEST_STATE_SECRET` and Neon strings. Staging and production never share a secret.
 - **At deploy time,** only the two secret lines go into a temporary secrets file, which is deleted after the deploy. The Worker never receives a connection string.
 - **Connector role:** `stockroom_app` has a new random password on each of the six step 18 branches, written by `npm run db:connector*` into the env files and never shown.
+
+## First staging deploy (22 December)
+
+**How:** `npm run deploy:staging -- --secrets-file .dev.vars.deploy`, with `--mode staging`, `--provision=false` and `--profile step16`.
+- **The secrets file** held only the two secret lines, copied from `.dev.vars.staging` and never shown. It was git-ignored and deleted straight after the deploy.
+- **Version:** `113eb5b3-f353-4808-9292-9b777f2c7197`.
+
+**Checks:**
+- **`POST /mcp` with no token:** **401**, with `WWW-Authenticate: Bearer resource_metadata="https://learn-mcp-step-18-staging…/.well-known/oauth-protected-resource/mcp"`.
+- **Protected-resource metadata:** `resource` is `https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp`, and the authorization server is staging's own `/api/auth`, so its tokens are for staging only. Scopes: `stockroom:read`, `stockroom:write`, `stockroom:admin`.
+- **Bindings accepted:**
+  - the rate limits `AUTH_LIMIT` (10/60 s, namespace 1811) and `REGISTER_LIMIT` (5/60 s, namespace 1812);
+  - the Workflow `learn-mcp-step-18-staging-sales-report`;
+  - the staging D1, KV and both staging Hyperdrive configs.
+- **Durable Objects:** "Created: CompanyEvents, UserState". Both namespaces exist under the script `learn-mcp-step-18-staging`, separate from every other Worker's.
+- **Queues:** all four staging queues have `learn-mcp-step-18-staging` as their consumer (and producer for the two main queues). Production's four queues have no consumer or producer yet.
+- **Secrets on the Worker (names only):** `BETTER_AUTH_SECRET`, `REQUEST_STATE_SECRET`.
+
+## Staging companies, seeding and scopes (22 December)
+
+| | Company A | Company B |
+| --- | --- | --- |
+| Org ID | `D4EC0DTzyX3boHtZvWN58b7MXheTDD1j` | `oxObnxgEdK9Q9BzzaD0JVM96rDGDylpo` |
+| Owner | owner-a+staging@example.com (admin), Claude (web) | owner-b+staging@example.com (admin), ChatGPT |
+| Tier | shared (learn-mcp-2 `step-18-staging`) | dedicated (learn-mcp-enterprise-2 `step-18-staging`) |
+
+**Separate accounts:** staging has its own test accounts (`+staging`), so a client never mixes staging with step 17 or production. `whoami` in each client showed the right email before anything was seeded.
+
+**Memberships** (staging D1, read-only): 2 users, 2 companies, 2 memberships, 0 invitations. Each owner is the admin of their own company only.
+
+**Loaded, in order:**
+1. **A on shared `step-18-staging`:** 5 categories, 13 customers, 14 products, 141 orders and 368 order items; the standard policies (3 documents, 16 passages) and 14 product embeddings (`bge-m3`).
+2. **B on enterprise `step-18-staging`:** the same sales data; the premium policies (3 documents, 14 passages) and 14 product embeddings.
+3. **B set to `dedicated`** (`HYPERDRIVE_ENTERPRISE`, "Enterprise test company, its own database (step 18 staging)"), after its data was in. A has no catalog row, so it's on the shared tier (the default).
+   - **A Windows lesson:** `npm.cmd run db:tier:staging -- --reason "…"` failed with `'C:\Program' is not recognized`, because cmd split the quoted reason. Nothing was written: `--show` still said shared. Running the script with node directly worked.
+
+**Row check** (read-only, all 15 tables with `org_id`, on both staging branches):
+- **Shared:** A has all its data, plus 1 `audit_log` row. B has only its catalog row in `tenants` (by design, the catalog lives here) and **2 `audit_log` rows**: its `whoami` calls, made before it moved to dedicated, were audited in the database it used then.
+- **Enterprise:** B's data only. **Nothing of A's.**
+- **The demo company and older companies:** the demo company is on both branches (migration 0001). The companies of earlier steps came with the branch copies, under IDs no staging D1 has, so no staging token can reach them. Deleting them would be destructive SQL, so they stay unless I decide otherwise.
+
+**Granted scopes** (staging D1, consent records, names only):
+- **Claude** (`client_secret_post`): `stockroom:read`, `stockroom:write`, `stockroom:admin`, `offline_access`.
+- **ChatGPT** (public client, `none`): `openid`, `email`, `offline_access`, `profile`, `stockroom:read`, `stockroom:write`, `stockroom:admin`.
+
+These are the same as step 17, so the scope gate in enforce mode lets both clients do their calls.
+
+## Staging read and write calls in both clients (22 December, 00:47 to 00:50 PKT)
+
+Each call was made in a new chat, with only the staging connector on. The screenshots are in `screenshots/staging-*.png`: `whoami`, read and write for each client, plus `staging-chatgpt-whoami-dedicated.png`.
+
+| Client | Account | What happened |
+| --- | --- | --- |
+| Claude (web) | owner-a+staging, shared | `list_orders` for C003 from 2026-03-01: 16 orders, with the widget. Then `add_to_draft` (C003, P003 ×5, Rs 8,250), after calling `view_draft` first. |
+| ChatGPT | owner-b+staging, dedicated | `whoami` shows dedicated. `list_orders`: 16 orders, with the widget. Then `add_to_draft` (Rs 8,250), after `find_products`. |
+
+**Staging logs** (`cf o11y telemetry query`, read-only, the `learn-mcp-step-18-staging` service; tool, company, tier, outcome and time only):
+
+| Time (PKT) | Company | Tool | Tier | Outcome | ms |
+| --- | --- | --- | --- | --- | --- |
+| 00:37:52 | B | whoami | shared | ok | 174 |
+| 00:47:07 | A | list_orders | shared | ok | 1,048 |
+| 00:47:58 | A | view_draft | shared | ok | 355 |
+| 00:48:05 | A | add_to_draft | shared | ok | 2,249 |
+| 00:48:34 | B | whoami | **dedicated** | ok | 174 |
+| 00:49:00 | B | list_orders | dedicated | ok | 436 |
+| 00:49:46 | B | find_products | dedicated | ok | 1,331 |
+| 00:49:49 | B | add_to_draft | dedicated | ok | 1,052 |
+
+- **Every call: `ok`**, with no error type, so the scope gate in enforce mode let both clients read and write.
+- **The tier switch is visible:** B's first `whoami` was before the switch and says shared; its `whoami` after `set-tier` says dedicated. Its later calls all ran on dedicated, as `screenshots/staging-chatgpt-whoami-dedicated.png` also shows.
+- **A's `whoami`** in Claude was made before 00:37, outside what this query returned (its limit is 500 events, mostly spans). Its screenshot is `staging-claude-whoami.png`.
+
+## Full test suite on the step-18-dev branches (21 to 22 December)
+
+**Result:** 48 of 49 files and 451 of 452 tests passed in 97 minutes. **No test failed on an assertion.** A first run was stopped from outside partway through cross-tenant test 9, and isn't counted.
+
+**The one failure was network:** `company-admin` "won't remove yourself, someone in another company, or the last admin" timed out at 15 s on all three attempts. Rerunning only that file gave **10/10 passed, with no failed attempts** (103 s).
+
+**Failed attempts that a retry then passed:**
+- **Timeouts:** 5 in `company-admin`, 2 in `imports`, 2 in `cross-tenant`.
+- **Connection errors:** 2 in `imports` ("Connection terminated unexpectedly", "proxy request failed").
+- **One assertion message, on a retry:** `company-admin` settings test, attempt 2. Its first attempt had timed out. On attempt 2, the confirmed `update_company_settings` call got "That confirmation_token isn't valid" where the test expected "Missing: …". Attempt 3 passed, and so did the rerun.
+  - **Cause not found.** My first guess, a single-use token spent by the earlier attempt, doesn't fit: each attempt signs up new users, so it gets new tokens.
+  - **Open item:** to look into before the production release, because a confirmation token refused for the right user would be a real bug.
 
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
