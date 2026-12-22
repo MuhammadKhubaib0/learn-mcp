@@ -24,6 +24,9 @@
 //   npm run evals -- --part choice    choice-only
 //   npm run evals -- --part connector the connector run
 //   npm run evals -- --only 3,4,22    just these cases
+//   npm run evals:ci                  CI (step 18): choice-only against
+//                                     evals/tools.json, no sign-in, and fails
+//                                     below the threshold in evals/baseline.json
 //   npm run evals -- --base https://learn-mcp-step-18.<subdomain>.workers.dev
 //
 // Results: evals/results/automated-<time>.md (a table) and .json (everything).
@@ -34,6 +37,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { type EvalCase, type Score, scoreCase } from "./eval-score.ts";
+import { type ToolChoiceThreshold, checkToolChoice, parseToolsExport } from "./eval-gate.ts";
 
 const MODEL = "claude-opus-5-5";
 const PROTOCOL = "2026-07-28";
@@ -45,9 +49,19 @@ const BASE = arg("--base", "https://learn-mcp-step-18.kmtmf54mvm.workers.dev").r
 const PART = arg("--part", "all");
 const ONLY = arg("--only", "").split(",").filter(Boolean).map(Number);
 const RESOURCE = `${BASE}/mcp`;
+// Step 18: --tools-file reads the tool list and server instructions from
+// evals/tools.json (npm run evals:export-tools) instead of signing in to a
+// deployed server, so CI can score the exact build it releases with only an
+// API key. Choice-only: the connector part really calls a server and needs a token.
+const TOOLS_FILE = arg("--tools-file", "");
+const CHECK_BASELINE = args.includes("--check-baseline");
 
 if (!["all", "choice", "connector"].includes(PART) || ONLY.some((n) => !Number.isInteger(n))) {
-  console.error("Usage: npm run evals -- [--part all|choice|connector] [--only 1,2,3] [--base https://…workers.dev]");
+  console.error("Usage: npm run evals -- [--part all|choice|connector] [--only 1,2,3] [--base https://…workers.dev] [--tools-file evals/tools.json] [--check-baseline]");
+  process.exit(1);
+}
+if (TOOLS_FILE && PART !== "choice") {
+  console.error("--tools-file works with --part choice only: the connector part really calls a server and needs a sign-in.");
   process.exit(1);
 }
 // Never run without a key: stop before signing in or sending anything.
@@ -130,12 +144,13 @@ const count = (u: { input_tokens: number; output_tokens: number }) => { usage.in
 
 interface Row { id: number; part: "choice" | "connector"; prompt: string; expected: string; chose: string | null; input: Record<string, unknown>; ran?: string; score: Score; note?: string }
 
-async function choiceOnly(tools: ListedTool[], c: EvalCase): Promise<Row> {
+async function choiceOnly(tools: ListedTool[], c: EvalCase, instructions = ""): Promise<Row> {
   const prompt = c.choicePrompt ?? c.prompt;
   const response = await client.beta.messages.create({
     model: MODEL, max_tokens: 16000, output_config: { effort: "medium" },
     betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-    system: SYSTEM,
+    // With a tools file, the server's own instructions too, as a client passes them on.
+    system: instructions ? `${SYSTEM}\n\nThe Stockroom server's instructions:\n${instructions}` : SYSTEM,
     tools: tools.map((t) => ({ name: t.name, description: t.description ?? "", input_schema: t.inputSchema as Anthropic.Beta.BetaTool.InputSchema })),
     messages: [{ role: "user", content: prompt }],
   });
@@ -176,10 +191,15 @@ function expectedText(c: EvalCase): string {
 }
 
 // --- Run ---
-const token = await signIn();
-const tools = await listTools(token);
+const exported = TOOLS_FILE ? parseToolsExport(JSON.parse(readFileSync(TOOLS_FILE, "utf8"))) : undefined;
+const token = exported ? "" : await signIn();
+const tools: ListedTool[] = exported ? exported.tools : await listTools(token);
+const instructions = exported?.instructions ?? "";
 const readOnly = tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
-console.log(`Signed in. The server lists ${tools.length} tools (${readOnly.length} read-only). Model: ${MODEL}.\n`);
+const source = exported ? `${TOOLS_FILE} (${exported.server.name} ${exported.server.version})` : RESOURCE;
+console.log(exported
+  ? `Read ${tools.length} tools and the server instructions from ${source}. Model: ${MODEL}.\n`
+  : `Signed in. The server lists ${tools.length} tools (${readOnly.length} read-only). Model: ${MODEL}.\n`);
 
 const rows: Row[] = [];
 async function each(part: "choice" | "connector", list: EvalCase[], run: (c: EvalCase) => Promise<Row>) {
@@ -196,7 +216,7 @@ async function each(part: "choice" | "connector", list: EvalCase[], run: (c: Eva
     }
   }
 }
-if (PART !== "connector") await each("choice", cases, (c) => choiceOnly(tools, c));
+if (PART !== "connector") await each("choice", cases, (c) => choiceOnly(tools, c, instructions));
 if (PART !== "choice") await each("connector", cases.filter((c) => c.connector), (c) => connector(token, readOnly, c));
 
 // --- Results ---
@@ -212,9 +232,17 @@ const table = (part: "choice" | "connector") => {
     `| --- | --- | --- | --- | ${part === "connector" ? "--- | " : ""}--- | --- |`,
     ...r.map((x) => `| ${x.id} | ${cell(x.expected)} | ${x.chose ?? "(no tool)"} | ${x.score.argsOk ? "yes" : "no"} | ${part === "connector" ? `${x.ran ?? ""} | ` : ""}${x.score.pass ? "PASS" : "FAIL"} | ${cell(x.score.why)}${x.note ? `; ${x.note}` : ""} |`), ""].join("\n");
 };
-const md = [`# Automated eval run, ${new Date().toISOString()}`, "", `Server: ${RESOURCE}. Model: ${MODEL}. Tokens: ${usage.input} in, ${usage.output} out.`, "",
+const md = [`# Automated eval run, ${new Date().toISOString()}`, "", `Server: ${source}. Model: ${MODEL}. Tokens: ${usage.input} in, ${usage.output} out.`, "",
   "Screens and confirmations aren't checked here; the manual pass in evals/results.md checks them.", "", table("choice"), table("connector")].join("\n");
 writeFileSync(`evals/results/automated-${stamp}.md`, md);
-writeFileSync(`evals/results/automated-${stamp}.json`, JSON.stringify({ server: RESOURCE, model: MODEL, usage, rows }, null, 2));
+writeFileSync(`evals/results/automated-${stamp}.json`, JSON.stringify({ server: source, model: MODEL, usage, rows }, null, 2));
 console.log(`\nTokens used: ${usage.input} in, ${usage.output} out.`);
 console.log(`Results: evals/results/automated-${stamp}.md`);
+
+// --- The gate (step 18): CI fails if tool choice drops below the threshold ---
+if (CHECK_BASELINE) {
+  const baseline = JSON.parse(readFileSync("evals/baseline.json", "utf8")) as { "tool-choice"?: ToolChoiceThreshold };
+  const gate = checkToolChoice(rows.filter((r) => r.part === "choice").map((r) => r.score), baseline["tool-choice"]);
+  console.log(`\n${gate.ok ? "Gate passed" : "Gate FAILED"}: ${gate.message}`);
+  if (!gate.ok) process.exitCode = 1;
+}

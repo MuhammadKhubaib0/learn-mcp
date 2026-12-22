@@ -12,5 +12,9 @@
     "abstained_correctly": 4,
     "off_topic": 4,
     "threshold": 0.55
+  },
+  "tool-choice": {
+    "minPasses": 27,
+    "cases": 30
   }
 }

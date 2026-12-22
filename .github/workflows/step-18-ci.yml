@@ -219,11 +219,33 @@ jobs:
         if: env.ANTHROPIC_API_KEY == ''
         run: |
           echo "Eval gate skipped: no ANTHROPIC_API_KEY secret. This release uses the manual eval pass in claude.ai and ChatGPT (NOTES.md)." | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Choice-only evals (not built yet)
+      - uses: actions/setup-node@v4
         if: env.ANTHROPIC_API_KEY != ''
-        run: |
-          echo "The choice-only eval mode for CI comes in the next commit; until then a set key fails the gate so it can't pass silently." | tee -a "$GITHUB_STEP_SUMMARY"
-          exit 1
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - if: env.ANTHROPIC_API_KEY != ''
+        run: npm ci
+      # The server imports the built widgets and skills.
+      - name: Build widgets and skills
+        if: env.ANTHROPIC_API_KEY != ''
+        run: npm run build
+      # Exports this build's tools/list and server instructions to
+      # evals/tools.json (offline, in memory), then scores the 30 prompts with
+      # the Claude API, choice-only: nothing runs, no sign-in, only the key.
+      # Fails below the "tool-choice" threshold in evals/baseline.json, or on a
+      # partial run.
+      - name: Choice-only evals against this build
+        if: env.ANTHROPIC_API_KEY != ''
+        run: npm run evals:ci
+      - name: Keep the results
+        if: always() && env.ANTHROPIC_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-18-evals
+          path: step-18-deploy-and-test/evals/results/
+          if-no-files-found: ignore
 
   deploy-production:
     needs: eval-gate

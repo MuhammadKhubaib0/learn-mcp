@@ -15,3 +15,5 @@ node_modules/
 
 # Step 18: Hyperdrive requests hold a database password. Delete them after use.
 hyperdrive-*.json
+# Step 18: made from the build by npm run evals:export-tools (CI eval gate).
+evals/tools.json
