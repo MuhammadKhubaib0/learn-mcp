@@ -251,7 +251,111 @@ It retries for up to about 30 s, because a fresh version takes a moment to sprea
 - a Cloudflare API token scoped to account `e1139bdd…` only;
 - the GitHub environments `staging` and `production` (with me as required reviewer, `main` only), each with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as environment secrets.
 
-**Next commit:** the choice-only eval mode for CI, with its own test. Until then, setting an API key makes the eval gate fail on purpose, so it can't pass silently.
+**The choice-only eval gate** (its own commit, 23 December):
+- **Export:** `npm run evals:export-tools` writes `evals/tools.json`, which is git-ignored and made fresh from each build.
+  - `test/export-tools.test.ts` connects an MCP client in memory to `createServer()` and asks `tools/list`, so the export is the real wire answer: JSON Schema inputs and annotations, plus the server instructions. It needs no database and no sign-in.
+  - The Workers runtime can't write files, so the test hands the export over as Vitest task meta. `scripts/export-tools.ts` reads it back from the JSON reporter and checks it before writing.
+- **Scoring:** `npm run evals:ci` runs the export, then `evals.ts --part choice --tools-file evals/tools.json --check-baseline`.
+  - It scores the 30 prompts with the Claude API, needing only `ANTHROPIC_API_KEY`. The server's instructions are added to the system prompt, as a client passes them on.
+  - `--tools-file` refuses the connector part, which really calls a server and needs a sign-in.
+- **The threshold:** `"tool-choice": { "minPasses": 27, "cases": 30 }` in `evals/baseline.json`. The gate fails below it, and also on a partial run: a run that errors halfway can't pass by scoring fewer cases.
+  - **27 is provisional.** It's based on the manual pass (Claude 28 passed and 2 partial, ChatGPT 29 passed and 1 partial). Choice-only scoring isn't the same thing, so it should be re-set from the first real run with a key.
+- **The rules live in one place:** `scripts/eval-gate.ts`, a pure module. `test/eval-gate.test.ts` checks it offline:
+  - a complete export is accepted;
+  - nine kinds of broken export are refused, each with its reason;
+  - the committed threshold matches `cases.json`;
+  - 27 of 30 passes, 26 fails, a partial run fails, and a missing or impossible threshold fails.
+- **In the workflow:** with no key, the gate still passes with the "skipped" summary line. With a key, it builds, runs `npm run evals:ci`, and keeps `evals/results/` as a run artifact.
+- **Checked here:**
+  - the export writes 30 tools and 570 characters of instructions from `learn-mcp-step-18 0.11.0`;
+  - with no key, it stops before sending anything;
+  - `--tools-file` with the connector part is refused;
+  - with a deliberately invalid key, the API refused the first request (401, nothing billed), and the gate **failed** on the partial run, as it should. I deleted that run's result files;
+  - typecheck clean, architecture check passed, `test:offline` 22 files, 101 passed, 52 skipped.
+- **Not proven:** a real scored run. I have no API credits (decision 2).
+
+## First CI run and the first production deploy (23 December)
+
+**CI run 51159408880** (commit `4e42c7a`, the first push of the workflow):
+
+| Job | Result | Time |
+| --- | --- | --- |
+| offline | passed | 1 m 15 s |
+| database | passed | 5 m 45 s |
+| deploy-staging | passed | 35 s |
+| eval-gate | passed | 7 s |
+| deploy-production | waiting for my approval | |
+
+- **Logs:** not read. Job logs need a GitHub sign-in, and the browser pane had lost it. The database job ends with "Fail if any test was skipped", so passing means nothing was skipped. The eval gate's 7 seconds means it took the "no API key" path. Both are inferences from the job results, not read from the log.
+- **The four warnings** (one per job) are all the same: GitHub is deprecating Node.js 20, so `actions/checkout@v4` and `actions/setup-node@v4` are run on Node 24. Harmless; moving to the v5 actions fixes it later.
+- **Staging came from CI:** version `6f2ad882`, tag `4e42c7a`, message "CI 4e42c7a", created at 20:24:13 UTC, inside the deploy-staging job's window. Both secrets were still on the staging Worker afterwards, so a CI deploy keeps the secrets already on a Worker.
+
+**Why production's first deploy was local, not CI's:**
+- `src/confirm.ts` checks `REQUEST_STATE_SECRET` when the Worker starts ("missing or short means no deploy"), and the CI job sends no secrets. So a first deploy from CI, to a Worker with no secrets, would have been refused. Nothing would have gone live, but the run would have failed.
+- I didn't rely on `cf workers secrets update` to create a Worker that doesn't exist yet, because that isn't confirmed.
+- So production took staging's path: its first version carried the secrets.
+- **Before deploying:** `learn-mcp-step-18` didn't exist (`[10007]`) and its URL answered 404. Production D1 had the auth migrations, and both production Neon branches were migrated (16 tables each). The bundled code (`src`, `widgets`, `skills`, config) was identical to `4e42c7a`.
+
+**The deploy:**
+- **First try:** failed before `cf` started. I passed `--message "…"` through `npm.cmd`, and cmd split the quoted text (`'C:\Program' is not recognized`), the same lesson as `db:tier`. Nothing reached Cloudflare. My command then deleted `.dev.vars.deploy` anyway, so I made it again.
+- **Second try:** `cf deploy --prebuilt --mode production --provision=false --profile step16 --secrets-file .dev.vars.deploy`, run with node directly and no `--message`, after `npm run build:production`.
+  - The file held only the two secret lines from `.dev.vars.production`: no byte-order mark, both at least 32 characters, and both different from staging's. It was deleted right after the command.
+- **Version:** `fdff5baa-4f57-4339-ad45-a184f8b316b9`, production's only deployment so far.
+  - Durable Objects: "Created: CompanyEvents, UserState".
+  - Bindings: production's own D1, KV, two Hyperdrive configs, four queues (as producer and consumer) and the Workflow `learn-mcp-step-18-sales-report`.
+  - Rate limits: `AUTH_LIMIT` (10/60 s) and `REGISTER_LIMIT` (5/60 s).
+  - `SCOPE_ENFORCEMENT` = `enforce`. Startup time 151 ms.
+- **Smoke test:** all 6 checks passed:
+  - 401 with no token;
+  - `WWW-Authenticate` names production's metadata;
+  - the metadata answers 200;
+  - its `resource` is production's `/mcp`;
+  - its authorization server is production's own `/api/auth`;
+  - all three scopes are listed.
+- **Secrets on the Worker (names only):** `BETTER_AUTH_SECRET`, `REQUEST_STATE_SECRET`.
+
+**The CI production deploy:** I approved it, and it passed. Version `7d22a3b7-9876-486b-a52b-b4b547e61d41` ("CI 4e42c7a", 21:50:24 UTC) replaced `fdff5baa`, and the job's own smoke test passed. Both secrets were still on the Worker afterwards.
+
+## Production companies, seeding and scopes (23 December)
+
+| | Company A | Company B |
+| --- | --- | --- |
+| Org ID | `hXAHaLnFZm7owcyTTKfNmmljcxXyZJxQ` | `CzIPHNBamVKstjKvBI3yzTphJujG7nzt` |
+| Owner | owner-a+prod@example.com (admin), Claude (web) | owner-b+prod@example.com (admin), ChatGPT |
+| Tier | shared (learn-mcp-2 `step-18-production`) | dedicated (learn-mcp-enterprise-2 `step-18-production`) |
+
+- **Separate accounts:** production has its own test accounts (`+prod`), so a client never mixes production with staging or step 17. `whoami` in each client showed the right email before anything was seeded.
+- **B's display name** has a typo ("stcokroom b Prod's company"). It's only the name; an admin can rename it.
+
+**Memberships** (production D1, read-only): 2 users, 2 companies, 2 memberships, 0 invitations. Each owner is the admin of their own company only.
+
+**Loaded, in order:**
+1. **Seeded:**
+   - A on shared `step-18-production` (`ep-weathered-king`);
+   - B on enterprise `step-18-production` (`ep-soft-feather`);
+   - each got 5 categories, 13 customers, 14 products, 141 orders, 368 order items and 355 `staging.flat_sales` rows. The seed only inserts (`on conflict do nothing`).
+2. **Embedded** (`bge-m3` on Workers AI):
+   - A: the standard policies (3 documents, 16 passages) and 14 product embeddings;
+   - B: the premium policies (3 documents, 14 passages) and 14 product embeddings.
+   - **The scoped delete:** `embed.ts` deletes a document's old passages (`where org_id = $1 and document_id = $2`) before inserting them again. I approved that, since it's limited to one company and one document. It removed 0 rows, because neither company had passages before.
+3. **B set to `dedicated`** (`HYPERDRIVE_ENTERPRISE`, "Enterprise test company, its own database (step 18 production)") after its data was in. It ran with node directly, not through `npm.cmd`, because of the Windows quoting lesson. A has no catalog row, so it's on the shared tier.
+
+**Row check** (read-only, all 20 tables with `org_id` on both production branches, before and after):
+- **Shared:**
+  - A went from 0 rows to all its data;
+  - B gained only its catalog row in `tenants` (the catalog lives here);
+  - companies with orders went from 6 to 7.
+- **Enterprise:**
+  - B's data only;
+  - **nothing of A's**;
+  - companies with orders went from 3 to 4.
+- **Unchanged:** every other company's rows in every table on both branches. The `whoami` audit rows (A 1, B 2 on shared) are also unchanged; they were made while B was still shared.
+
+**Granted scopes** (production D1, consent records, names only):
+- **Claude** (`client_secret_post`): `stockroom:read`, `stockroom:write`, `stockroom:admin`, `offline_access`.
+- **ChatGPT** (public client, `none`): `openid`, `email`, `offline_access`, `profile`, `stockroom:read`, `stockroom:write`, `stockroom:admin`.
+
+These are the same as staging and step 17, so enforce mode lets both clients make their calls.
 
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
