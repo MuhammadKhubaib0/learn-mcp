@@ -357,6 +357,30 @@ It retries for up to about 30 s, because a fresh version takes a moment to sprea
 
 These are the same as staging and step 17, so enforce mode lets both clients make their calls.
 
+## CI runs 2 and 3 (23 December)
+
+- **Run 2** (`683e744`, the eval-gate commit):
+  - offline, database, deploy-staging and eval-gate passed; staging got `8934ee33`.
+  - **I rejected deploy-production on purpose,** because run 3 superseded it. GitHub shows that as "failure" with no step run. Production stayed on `7d22a3b7`.
+- **Run 3** (`d8c5eed`, the production notes and screenshots):
+  - **First attempt:** deploy-staging failed after the upload, with "Trigger configuration for learn-mcp-step-18-staging was only partially updated". The queue-consumer requests got Cloudflare error **10013** (unknown error), and the trigger changes that had succeeded were rolled back.
+  - **What I checked afterwards** (read-only): nothing was broken.
+    - Staging served the new version `54aeef17` at 100%.
+    - All four staging queues still had `learn-mcp-step-18-staging` as consumer, and the two main queues also as producer.
+    - The staging Workflow was still attached, and staging's smoke test passed 6 of 6.
+    - Production was untouched on `7d22a3b7`, with its queues and Workflow attached and its smoke test at 6 of 6.
+  - **Why a re-run was the fix:** the same token, account and triggers had worked in runs 1 and 2, so it looked like a temporary Cloudflare API error. The commit changed no server code: `src`, `widgets`, `skills` and the config are identical since `4e42c7a`.
+  - **"Re-run failed jobs"** (attempt 2) passed:
+    - deploy-staging put staging on `2f91a600` at 22:38:08 UTC;
+    - eval-gate skipped as expected (no API key);
+    - I approved deploy-production.
+  - **Production now:** `a32cdf92-ef9b-4f16-9d3a-849271242a6e` ("CI d8c5eed", 22:39:50 UTC), production's third deployment. Both secrets are still on the Worker. Screenshot: `screenshots/ci-full-green-run3.png`.
+
+**TODO (workflow):** skip the deploy jobs when a push changes only `NOTES.md` or `screenshots/**`. Today the path filter `step-18-deploy-and-test/**` counts notes and screenshots too. So every notes commit redeploys staging (run 3) and asks for a production approval for identical code (runs 2 and 3), and each deploy is another chance for a temporary Cloudflare error.
+- A `paths-ignore` on the trigger would also skip the tests for those pushes, which is fine because they change no code.
+- The alternative: keep the tests, and let a job that compares the push with the server files decide whether the deploy jobs run.
+- Either way, it goes in its own commit.
+
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
 **What happened:** while setting up the step 18 branches, I pasted a `neondb_owner` connection string for learn-mcp-2 into the Claude chat by mistake. Claude didn't use it, write it to a file or repeat it, and asked me to reset the password.
