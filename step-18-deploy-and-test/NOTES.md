@@ -381,6 +381,68 @@ These are the same as staging and step 17, so enforce mode lets both clients mak
 - The alternative: keep the tests, and let a job that compares the push with the server files decide whether the deploy jobs run.
 - Either way, it goes in its own commit.
 
+## Production test plan findings (README prompt 5, 24 December)
+
+I ran `TEST-PLAN.md` on production in claude.ai, Claude Desktop and ChatGPT, from about 01:50 to 03:12 PKT. The full results, with every screenshot, are in the plan's Results section. Summary:
+- **claude.ai:** 19 passed, 3 partial.
+- **Claude Desktop:** 10 passed, 1 partial.
+- **ChatGPT:** 17 passed and 1 partial, plus two first-try failures that passed on rerun.
+- **Inspector check (S4):** not run.
+- **Coverage:** 29 of 30 tools were called in a client (not `start_sales_report`), and all 5 widgets were shown.
+
+**How I checked the claims** (read-only):
+- production's audit log, as `stockroom_app` with `app.tenant_id` set: A on the shared branch, B on the enterprise branch;
+- A's orders and `order.created` events.
+
+No env file or connection string was printed. claude.ai and Desktop use the same OAuth client, so the audit can't tell them apart.
+
+**Gaps found (no code changed):**
+- **No cancel-order tool.** SO-0148 was submitted from a throwaway draft by mistake, and nothing can cancel it. Claude said so itself. It stays as a test order.
+- **No cancel-invitation tool** (proposal 6). The H2 invitation stays pending until it expires (26 December, 03:04 PKT).
+- **UTC dates** (proposal 8, a known issue). J1's first try in ChatGPT asked for "today" (24 December in Karachi) and got "no changes", because that night's writes are dated 23 December UTC. Orders made after 05:00 PKT carry the previous day's date. It passed when rerun with "last two days".
+- **ChatGPT claimed a settings change it never made** (G2, first pass). It said the alert threshold was Rs 500,000 and "monitoring active" after calling only `get_sales_summary`.
+  - Evidence: B's audit has no `update_company_settings` row before 02:52, and ChatGPT's own `get_audit_log` at 02:47 and 02:49 showed none.
+  - It passed on rerun with an explicit prompt.
+  - A tool description can't stop a model from describing an action it didn't take. Only the audit log, or the tool result, shows what really happened.
+- **ChatGPT's wrong arithmetic in the A2 summary.** It said 500 units and Rs 329,855 for C003, but the widget's rows add up to 497 units and Rs 375,855, and its average was wrong too. The server returned the right rows; the mistake was the model adding them up in its reply.
+- **The audit log shows who and when, but no details.** There's no invitee email for `invite_member`, no before and after for the playbook or settings, and no document id for `add_policy_document`. It answers "who changed something today", not "what changed". Adding non-personal detail to `subject` (for example a document id or the changed setting names) would help, but an invitee's email is personal data and should stay out.
+
+**Confirmations (checked in the audit log):**
+
+| Write | Client | What the server did | What I saw |
+| --- | --- | --- | --- |
+| C5 `clear_draft` (A) | Desktop | `input_required`, then `ok`, for each of three clears: 02:30:40→02:30:49, 02:34:30→02:34:54, 02:35:42→02:35:48 | no form in the screenshots |
+| D1 `bulk_import_orders` (A) | web | `input_required` at 02:54:39, `ok` at 02:54:48 | no form |
+| G3 `update_company_playbook` (A) | web | `input_required` at 03:04:10, `ok` at 03:04:38 | a chat "YES", no form |
+| I2 `add_policy_document` (A) | web | `ok` only, **by design**: `delivery` was a new document | nothing to confirm |
+| C5 `clear_draft` (B) | ChatGPT | two-call: `error` (the token) at 02:39:59, `ok` at 02:40:35 after I typed CLEAR | "type CLEAR" in chat |
+| G2 rerun `update_company_settings` (B) | ChatGPT | two-call: `error` (the token) at 02:52:29, `ok` at 02:52:35 | a chat confirmation before the first call |
+| S3 `remove_member` (B) | ChatGPT | two-call: `error` (the token) at 01:54:35, then `error` "not a member" at 01:54:52 | asked to type the email |
+
+- **The server did its part.** For each Claude write it sent an elicitation (`input_required`), and it acted only after an accepted answer came back. `confirm()` in `src/confirm.ts` returns `{ ok: true }` only after the answer is accepted and its single-use nonce is spent.
+- **What's unknown:** whether a **person** answered those elicitations. No form is in the screenshots, and the server can't tell a person's answer from one the client gives by itself. Step 17 saw claude.ai show the form for `clear_draft`, so this needs one more look: a screen recording of a single Claude confirmation would settle it.
+- **I2 skipped the confirmation by design** (`src/server.ts`, `add_policy_document`): "replacing an existing document deletes its old rules, and they aren't kept: a yes/no confirmation first. A new document replaces nothing." The code runs `confirm()` only `if (existing.value)`. So the plan's "a confirmation" for I2 was my mistake in writing the plan, not a server fault.
+- **The two-call fallback trusts the model to ask.** In the G2 rerun, ChatGPT sent the token back 6 seconds after receiving it, relying on the yes I had given before the first call. That's allowed for a yes/no confirmation (the person had agreed), but it shows the limit: the server can't see whether the person was asked after the token was issued. The typed confirmations (CLEAR, an email) are stronger, because the model must pass on the exact word.
+
+**Other answers from the audit:**
+- **E4 used `generate_sales_report`, not `start_sales_report`.**
+  - B's audit has `generate_sales_report` at 02:42:37 and no `start_sales_report` row.
+  - Report f10156c1… covers 2025-01 to 2025-12 and is waiting for approval.
+  - The outcome is right, but `start_sales_report` wasn't exercised in any client. The two tools overlap for a whole year, so this is a candidate for a merge or a sharper description.
+- **SO-0144 and SO-0145** (company A) came from **the order form**. Their idempotency keys have the widget's style (`widgets/shared/order-form.ts`, `getRandomValues`), unlike the model's dashed UUIDs on SO-0146 to SO-0148.
+  - SO-0144: C012, P003×1, created at 02:17:57 PKT.
+  - SO-0145: C013, P002×1, created at 02:21:00 PKT.
+  - Both were created by owner-a+prod through Claude's OAuth client. Whether from claude.ai or Desktop is unknown, because both use the same client.
+
+**Tenant isolation:**
+- **B's settings change isn't in A's log.** B's G2 rerun `update_company_settings` (02:52) appears only in B's audit, on the enterprise branch. A's `get_audit_log` (J1) said "nobody changed settings", and A's settings are still empty (G1).
+- **A sees standard policies, B sees premium.** I1 in claude.ai and Desktop cited A's **standard** discount policy (3% at 100+ units, line 7). ChatGPT cited B's **premium** one (5% above PKR 1,000,000, line 7).
+- **Each company saw only its own data:**
+  - S2: the cross-tenant question named only each client's own company.
+  - F1: A saw its own 10 order events, B saw only its own 2.
+  - H1: B's member list is only owner-b+prod.
+- **The audit logs don't mix:** A's audit holds only owner-a+prod's rows, and B's only owner-b+prod's.
+
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
 **What happened:** while setting up the step 18 branches, I pasted a `neondb_owner` connection string for learn-mcp-2 into the Claude chat by mistake. Claude didn't use it, write it to a file or repeat it, and asked me to reset the password.
