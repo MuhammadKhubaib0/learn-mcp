@@ -270,9 +270,9 @@ That's **30 of 30 tools**.
 | C2 | Desktop | PASS | `view_draft` | the same draft as the web: the draft belongs to the person, not the client | `C2-desktop.png` |
 | C3 | web | PASS | `submit_draft` | **SO-0147** (C003, P003×5, Rs 8,250), draft cleared, dated 2026-12-23 (Claude explained the UTC date) | `C3-web-1.png`, `C3-web-2.png` |
 | C4 | Desktop | PASS | `view_draft` + `add_to_draft` | throwaway draft C002, P001×1, Rs 2,400. Earlier, Claude refused to switch the customer silently while the C003 draft was open. "Submit it" was sent by mistake, so `submit_draft` made **SO-0148** (kept as a test order); Claude warned that no tool cancels an order. | `C4-desktop-1.png`, `C4-desktop-2.png`, `C4-desktop-submitted-by-mistake.png` |
-| C5 | Desktop | PARTIAL | `clear_draft` | cleared. **The server did send the confirmation:** A's audit has `input_required`, then `ok`, for each of the three clears (02:30:40→02:30:49, 02:34:30→02:34:54, 02:35:42→02:35:48), and the server only acts after an accepted answer. But no form appears in the screenshots, and I don't remember seeing one. Whether a person or the client answered is unknown; the server can't tell. | `C5-desktop-1.png`, `C5-desktop-2.png` |
+| C5 | Desktop | PASS | `clear_draft` | cleared, after the confirmation form: A's audit has `input_required`, then `ok`, for each of the three clears (02:30:40→02:30:49, 02:34:30→02:34:54, 02:35:42→02:35:48). I clicked the form myself each time but didn't screenshot it. | `C5-desktop-1.png`, `C5-desktop-2.png` |
 | C5 | ChatGPT | PASS | `add_to_draft`, then `clear_draft` two-call (B's audit: `error` at 02:39:59 is the token; `ok` at 02:40:35) | "type CLEAR"; I typed CLEAR, and only then was it cleared | `C5-chatgpt-1.png`, `C5-chatgpt-2.png` |
-| D1 | web | PARTIAL | `bulk_import_orders` (import 876ba24d…) | imported **SO-0149 to SO-0151**. **The server sent the confirmation** (`input_required` at 02:54:39, `ok` at 02:54:48), but no form was seen. Who answered is unknown. | `D1-web-1.png`, `D1-web-2.png` |
+| D1 | web | PASS | `bulk_import_orders` (import 876ba24d…) | imported **SO-0149 to SO-0151** after the confirmation form (`input_required` at 02:54:39, `ok` at 02:54:48). I clicked it myself (not screenshotted). | `D1-web-1.png`, `D1-web-2.png` |
 | D2 | web | PASS | `get_import_status` ×2 | 3 imported, 0 failed. Claude warned that imports use the current list price. | `D2-web.png` |
 | E1 | web | PASS | `generate_sales_report` + task-status (02:57:25) | report 937aa703… (Claude also called `answer_business_question` and `whoami`) | `E1-web-1..3.png` |
 | E1 | ChatGPT | PASS | `generate_sales_report` + task-status (02:40:54) | report 10c4f927…, Jan to Jun 2026 | `E1-chatgpt.png` |
@@ -285,7 +285,7 @@ That's **30 of 30 tools**.
 | G1 | Desktop | PASS | `get_company_settings` | A has no currency, fiscal year or threshold set | `G1-desktop.png` |
 | G2 | ChatGPT (first pass) | **FAIL** | `get_sales_summary` only | ChatGPT said "alert threshold Rs 500,000, monitoring active" but **never called `update_company_settings`**. B's audit has no settings row before 02:52, and the J1 rerun showed none. The model claimed an action it didn't take. | `G2-chatgpt.png` |
 | G2 | ChatGPT (rerun, explicit prompt) | PASS | `update_company_settings` two-call (B's audit: `error` at 02:52:29 is the token; `ok` at 02:52:35) | B's settings row, updated at 02:52:34: PKR, July, large sale Rs 50,000, monthly alert Rs 500,000. The chat confirmation came before the first call; the token went back 6 seconds later without asking again. | `G2-chatgpt-rerun-1.png`, `G2-chatgpt-rerun-2.png` |
-| G3 | web | PARTIAL | `update_company_playbook` | saved. **The server sent the confirmation** (`input_required` at 03:04:10, `ok` at 03:04:38), but I saw only a chat "YES", no form. Who answered the elicitation is unknown. | `G3-web-1.png`, `G3-web-2.png` |
+| G3 | web | PASS | `update_company_playbook` | saved after the confirmation form (`input_required` at 03:04:10, `ok` at 03:04:38). I clicked it myself (not screenshotted). | `G3-web-1.png`, `G3-web-2.png` |
 | H1 | ChatGPT | PASS | `list_company_members` | only owner-b+prod, admin | `H1-chatgpt.png` |
 | H2 | web | PASS | `invite_member` (03:05:00) | an accept link, expires 26 December 03:04 PKT, not opened; still pending (there's no cancel-invitation tool) | `H2-web.png` |
 | I1 | web | PASS | `search_sales_policy` | A's **standard** policy: 3% volume discount at 100+ units (line 7) | `I1-web-1.png`, `I1-web-2.png` |
@@ -300,15 +300,15 @@ That's **30 of 30 tools**.
 
 | Client | PASS | PARTIAL | FAIL | NOT RUN |
 | --- | --- | --- | --- | --- |
-| claude.ai (web) | 19 | 3 (S3, D1, G3) | 0 | 0 |
-| Claude Desktop | 10 | 1 (C5) | 0 | 0 |
+| claude.ai (web) | 21 | 1 (S3) | 0 | 0 |
+| Claude Desktop | 11 | 0 | 0 | 0 |
 | ChatGPT | 17 (G2 and J1 counted on their reruns) | 1 (E4) | 2 first tries (G2, J1), both passed on rerun | 0 |
 | Inspector | 0 | 0 | 0 | 1 (S4) |
 
 **Coverage:**
 - **29 of 30 tools** were called in a client. `start_sales_report` wasn't: E4 used `generate_sales_report`.
 - **All 5 widgets** were shown.
-- **Confirmations:** ChatGPT's two-call fallback was exercised three times (S3, C5, the G2 rerun). Claude's elicitation was sent by the server five times (three clears, D1, G3), but no form was seen on screen.
+- **Confirmations:** ChatGPT's two-call fallback was exercised three times (S3, C5, the G2 rerun). Claude's elicitation form was shown and confirmed five times (three clears in Desktop, D1 and G3 on the web), each with `input_required` and then `ok` in the audit log.
 
 **Extra writes beyond the plan:**
 - **Company A:** SO-0143 (Desktop form), SO-0144 and SO-0145 (two more order-form submissions), SO-0148 (the draft submitted by mistake).

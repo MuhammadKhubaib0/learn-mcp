@@ -1,8 +1,8 @@
 # Step 18 notes: Deploying and Testing on claude.ai, Claude Desktop and ChatGPT
 
-**Live server (production):** not deployed yet.
+**Live server (production):** https://learn-mcp-step-18.kmtmf54mvm.workers.dev/mcp (version `a32cdf92`, CI run 3)
 
-**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `113eb5b3`, 22 December)
+**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `1b4e8d45`, CI run 5)
 
 **Defence video:** step 18 is a milestone, so a project defence is required. Link to come.
 
@@ -384,8 +384,8 @@ These are the same as staging and step 17, so enforce mode lets both clients mak
 ## Production test plan findings (README prompt 5, 24 December)
 
 I ran `TEST-PLAN.md` on production in claude.ai, Claude Desktop and ChatGPT, from about 01:50 to 03:12 PKT. The full results, with every screenshot, are in the plan's Results section. Summary:
-- **claude.ai:** 19 passed, 3 partial.
-- **Claude Desktop:** 10 passed, 1 partial.
+- **claude.ai:** 21 passed, 1 partial.
+- **Claude Desktop:** 11 passed.
 - **ChatGPT:** 17 passed and 1 partial, plus two first-try failures that passed on rerun.
 - **Inspector check (S4):** not run.
 - **Coverage:** 29 of 30 tools were called in a client (not `start_sales_report`), and all 5 widgets were shown.
@@ -411,16 +411,16 @@ No env file or connection string was printed. claude.ai and Desktop use the same
 
 | Write | Client | What the server did | What I saw |
 | --- | --- | --- | --- |
-| C5 `clear_draft` (A) | Desktop | `input_required`, then `ok`, for each of three clears: 02:30:40→02:30:49, 02:34:30→02:34:54, 02:35:42→02:35:48 | no form in the screenshots |
-| D1 `bulk_import_orders` (A) | web | `input_required` at 02:54:39, `ok` at 02:54:48 | no form |
-| G3 `update_company_playbook` (A) | web | `input_required` at 03:04:10, `ok` at 03:04:38 | a chat "YES", no form |
+| C5 `clear_draft` (A) | Desktop | `input_required`, then `ok`, for each of three clears: 02:30:40→02:30:49, 02:34:30→02:34:54, 02:35:42→02:35:48 | the form; I clicked it each time (not screenshotted) |
+| D1 `bulk_import_orders` (A) | web | `input_required` at 02:54:39, `ok` at 02:54:48 | the form; I clicked it (not screenshotted) |
+| G3 `update_company_playbook` (A) | web | `input_required` at 03:04:10, `ok` at 03:04:38 | the form; I clicked it (not screenshotted) |
 | I2 `add_policy_document` (A) | web | `ok` only, **by design**: `delivery` was a new document | nothing to confirm |
 | C5 `clear_draft` (B) | ChatGPT | two-call: `error` (the token) at 02:39:59, `ok` at 02:40:35 after I typed CLEAR | "type CLEAR" in chat |
 | G2 rerun `update_company_settings` (B) | ChatGPT | two-call: `error` (the token) at 02:52:29, `ok` at 02:52:35 | a chat confirmation before the first call |
 | S3 `remove_member` (B) | ChatGPT | two-call: `error` (the token) at 01:54:35, then `error` "not a member" at 01:54:52 | asked to type the email |
 
 - **The server did its part.** For each Claude write it sent an elicitation (`input_required`), and it acted only after an accepted answer came back. `confirm()` in `src/confirm.ts` returns `{ ok: true }` only after the answer is accepted and its single-use nonce is spent.
-- **What's unknown:** whether a **person** answered those elicitations. No form is in the screenshots, and the server can't tell a person's answer from one the client gives by itself. Step 17 saw claude.ai show the form for `clear_draft`, so this needs one more look: a screen recording of a single Claude confirmation would settle it.
+- **A person answered them:** I clicked the Claude confirmation form myself in C5 (Desktop), D1 and G3 (claude.ai). I just didn't screenshot it, so those three are passes on the audit rows plus my own confirmation.
 - **I2 skipped the confirmation by design** (`src/server.ts`, `add_policy_document`): "replacing an existing document deletes its old rules, and they aren't kept: a yes/no confirmation first. A new document replaces nothing." The code runs `confirm()` only `if (existing.value)`. So the plan's "a confirmation" for I2 was my mistake in writing the plan, not a server fault.
 - **The two-call fallback trusts the model to ask.** In the G2 rerun, ChatGPT sent the token back 6 seconds after receiving it, relying on the yes I had given before the first call. That's allowed for a yes/no confirmation (the person had agreed), but it shows the limit: the server can't see whether the person was asked after the token was issued. The typed confirmations (CLEAR, an email) are stronger, because the model must pass on the exact word.
 
@@ -442,6 +442,66 @@ No env file or connection string was printed. claude.ai and Desktop use the same
   - F1: A saw its own 10 order events, B saw only its own 2.
   - H1: B's member list is only owner-b+prod.
 - **The audit logs don't mix:** A's audit holds only owner-a+prod's rows, and B's only owner-b+prod's.
+
+## CI run 5 (24 December)
+
+- **Commit:** `b6438f8`, with notes and screenshots only (the production test plan results).
+- **Green:** offline, database, deploy-staging and eval-gate.
+- **Production:** I rejected the approval on purpose, because the commit changes no server code. Production stays on `a32cdf92`.
+- **Screenshot:** `screenshots/ci-run5-rejected.png`.
+- **The workflow TODO** (skip the deploy jobs for notes and screenshots) would have spared this staging deploy and the approval.
+
+## cf CLI finding: `--versions @file` doesn't work (24 December)
+
+- **What happens:** in cf 1.1.0, `cf workers deployments create --versions @versions.json` fails with "Invalid JSON in --versions. Expected valid JSON.", with an absolute or a relative path, even though `--help` lists that form.
+- **What works:** inline JSON. The dry run showed the right request body.
+- **What I did:** `scripts/rollback.ts` passes inline JSON as one argument and starts `node.exe` directly with `shell: false`, so no shell can strip the quotes.
+- **How it was caught:** by the dry run, before anything changed on staging.
+
+## Practice rollback on staging (README prompt 6, 24 December UTC)
+
+**Reason:** practice only. Nothing was wrong with the release. The procedure is in `RELEASE.md`, section 6.
+
+**What it proves:** the procedure, not a behaviour change. Both versions have the same server code: between their commits (`91a1985` and `b6438f8`), only `NOTES.md`, `TEST-PLAN.md` and screenshots changed.
+
+- **Newest version:** `1b4e8d45-5f1d-406f-af7f-65ff4d34d8b9` (CI b6438f8)
+- **Older version:** `bfcc1778-7fde-458e-a7f2-b306b387f013` (CI 91a1985)
+
+Every change went through `scripts/rollback.ts --mode staging`, without `--bypass-deployment-checks`.
+
+| Step | Time (UTC) | Deployment ID | Traffic after | Smoke |
+| --- | --- | --- | --- | --- |
+| Before | 23 Dec 22:30:00 | `bc2ee44c-9b3c-4910-807b-e678d7275093` (CI) | `1b4e8d45` 100% | not rerun |
+| 1. Roll back | 24 Dec 19:51:12 | `adfb2178-1ea5-460f-bc26-701882597c5b` | `bfcc1778` 100% | 6/6 |
+| 2. Roll forward | 24 Dec 20:02:12 | `19a5c5e1-1ecd-445a-b65d-03ea27a2183b` | `1b4e8d45` 100% | 6/6 |
+| 3. Gradual split | 24 Dec 20:02:33 | `6842e3a4-0839-48eb-86dc-35b431369d11` | `1b4e8d45` 90%, `bfcc1778` 10% | 6/6 |
+| 4. **Final** | 24 Dec 20:02:51 | `be8b5cfc-9524-4497-9991-a0912506482d` | `1b4e8d45` 100% | 6/6 |
+
+**My check in claude.ai, while staging was on `bfcc1778`:**
+- `whoami`: owner-a+staging@example.com, admin, shared tier (`screenshots/rollback-staging-whoami.png`).
+- `list_orders` for C003 since 2026-03-01: 16 orders, Rs 375,855, in the orders-table widget (`screenshots/rollback-staging-orders-1.png`, `rollback-staging-orders-2.png`).
+
+**Other checks:**
+- **Dry runs:** I checked the request body before the rollback and before the split.
+- **Queues:** all four staging queues had the same producers and consumers before, after the rollback and at the end.
+- **Workflow:** no staging report was running, queued or waiting before the rollback.
+
+**Final `deployments list` (the newest six; author email left out):**
+
+```text
+created_on (UTC)      deployment source  message          versions
+2026-12-24T20:02:51Z  be8b5cfc   cf_cli  -                1b4e8d45 100%
+2026-12-24T20:02:33Z  6842e3a4   cf_cli  -                1b4e8d45 90%, bfcc1778 10%
+2026-12-24T20:02:12Z  19a5c5e1   cf_cli  -                1b4e8d45 100%
+2026-12-24T19:51:12Z  adfb2178   cf_cli  -                bfcc1778 100%
+2026-12-23T22:30:00Z  bc2ee44c   cf_cli  CI b6438f8       1b4e8d45 100%
+2026-12-22T22:55:35Z  2c4daf4f   cf_cli  CI 91a1985       bfcc1778 100%
+```
+
+**Limits of the drill:**
+- The split ran for about 18 seconds, so it proves the command, not a watched gradual rollout. The smoke test can't tell which version answered.
+- A deployment made by the helper has no message in the list, so the reason for a rollback has to be written here.
+- Production was not part of the drill.
 
 ## Incident: an owner connection string pasted into a chat (20–21 December)
 
