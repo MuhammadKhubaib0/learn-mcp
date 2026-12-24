@@ -12,7 +12,7 @@ Newest first. Each production release lists its Worker version ID. How releases 
 - **Production version:** `a32cdf92-ef9b-4f16-9d3a-849271242a6e`, deployed by CI from commit `d8c5eed` after approval.
 - **Server code:** the same as 0.11.0 below. This release added notes and screenshots only.
 - **Earlier production versions** (same server code): `7d22a3b7` (CI, `4e42c7a`) and `fdff5baa` (the first deploy, local, with the two secrets).
-- **Since then:** runs 2 and 5 were rejected on purpose, because their commits had no server changes. Production stays on `a32cdf92`.
+- **Since then:** I rejected runs 4, 5 and 6 on purpose, because their commits had no server changes. Production stays on `a32cdf92`.
 
 ## 0.11.0: first production deploy (23 December 2026)
 

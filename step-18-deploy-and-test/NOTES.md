@@ -2,9 +2,9 @@
 
 **Live server (production):** https://learn-mcp-step-18.kmtmf54mvm.workers.dev/mcp (version `a32cdf92`, CI run 3)
 
-**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `1b4e8d45`, CI run 5)
+**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `2eb2131d`, CI run 6)
 
-**Defence video:** step 18 is a milestone, so a project defence is required. Link to come.
+**Defence video:** ⬜ TO FILL IN: paste the link here (up to five minutes, opens without signing in)
 
 ## Decisions for this step (20 December)
 
@@ -15,18 +15,7 @@
    - **Why:** a custom domain needs a domain I own, set up as a zone on the same Cloudflare account. That's a cost and a setup this bootcamp step doesn't need to prove environments, CI and rollbacks. The two workers.dev URLs give the same separation.
    - **What still holds:** each environment has its own origin, so its own token audience (`BETTER_AUTH_URL`). A token issued by staging is refused by production, and the other way round. If Stockroom later adds a domain, it's one `domains` entry in `cloudflare.config.ts`, and clients reconnect once, because the audience changes with the URL.
 2. **No Anthropic API credits.** The CI eval gate (prompt 4) is still written: it runs `npm run evals` against staging, with the API key as a CI secret, and blocks the release if the pass rate drops. It can't run without a key, so each production release uses a **manual eval pass** in claude.ai and ChatGPT instead, as in step 17 (see [The Quratulain Zero-Cost AI Workflow](../docs/quratulain-zero-cost-ai-workflow.md)).
-3. **Step 17's tool-set proposals are built in this step,** after the copy and the environments, each with a test, and with rule changes and code in separate commits:
-   - 4: `list_policy_documents`, plus a confirmation for a duplicate title
-   - 5: `get_company_playbook`
-   - 6: `cancel_invitation`
-   - 7: the audit-log cursor in the text
-   - 9: `updated_by` shown as an email
-   - 10: a notice when a draft's customer changes
-   - 11: small fixes
-   - 12: architecture rule 11
-   - 13: eval case fixes
-
-   **Proposal 8 (time zone) stays a known issue:** order dates are UTC days, not Karachi days (`src/create-order.ts`).
+3. **Step 17's tool-set proposals are deferred to the end of the bootcamp** (changed on 25 December). I first planned to build proposals 4 to 7 and 9 to 13 in this step. None was built, so step 18 has the same 30 tools as step 17. They're listed under "Known issues" near the end of these notes, with proposal 8 (time zone).
 
 ## Setup: step 18 as its own step (20 December)
 
@@ -376,7 +365,7 @@ These are the same as staging and step 17, so enforce mode lets both clients mak
     - I approved deploy-production.
   - **Production now:** `a32cdf92-ef9b-4f16-9d3a-849271242a6e` ("CI d8c5eed", 22:39:50 UTC), production's third deployment. Both secrets are still on the Worker. Screenshot: `screenshots/ci-full-green-run3.png`.
 
-**TODO (workflow):** skip the deploy jobs when a push changes only `NOTES.md` or `screenshots/**`. Today the path filter `step-18-deploy-and-test/**` counts notes and screenshots too. So every notes commit redeploys staging (run 3) and asks for a production approval for identical code (runs 2 and 3), and each deploy is another chance for a temporary Cloudflare error.
+**Known issue (deferred): the workflow TODO.** Skip the deploy jobs when a push changes only `NOTES.md` or `screenshots/**`. Today the path filter `step-18-deploy-and-test/**` counts notes and screenshots too. So every notes commit redeploys staging (run 3) and asks for a production approval for identical code (runs 2 and 3), and each deploy is another chance for a temporary Cloudflare error.
 - A `paths-ignore` on the trigger would also skip the tests for those pushes, which is fine because they change no code.
 - The alternative: keep the tests, and let a job that compares the push with the server files decide whether the deploy jobs run.
 - Either way, it goes in its own commit.
@@ -387,8 +376,9 @@ I ran `TEST-PLAN.md` on production in claude.ai, Claude Desktop and ChatGPT, fro
 - **claude.ai:** 21 passed, 1 partial.
 - **Claude Desktop:** 11 passed.
 - **ChatGPT:** 17 passed and 1 partial, plus two first-try failures that passed on rerun.
-- **Inspector check (S4):** not run.
-- **Coverage:** 29 of 30 tools were called in a client (not `start_sales_report`), and all 5 widgets were shown.
+- **S4 (MCP Inspector, the scope gate): not run.** No client screenshot shows a 403 `insufficient_scope` on production. `test/scopes.test.ts` covers the rule offline.
+- **Coverage:** 29 of 30 tools were called in a client, and all 5 widgets were shown.
+- **`start_sales_report`: not called from any client.** ChatGPT chose `generate_sales_report` for E4 instead.
 
 **How I checked the claims** (read-only):
 - production's audit log, as `stockroom_app` with `app.tenant_id` set: A on the shared branch, B on the enterprise branch;
@@ -399,7 +389,7 @@ No env file or connection string was printed. claude.ai and Desktop use the same
 **Gaps found (no code changed):**
 - **No cancel-order tool.** SO-0148 was submitted from a throwaway draft by mistake, and nothing can cancel it. Claude said so itself. It stays as a test order.
 - **No cancel-invitation tool** (proposal 6). The H2 invitation stays pending until it expires (26 December, 03:04 PKT).
-- **UTC dates** (proposal 8, a known issue). J1's first try in ChatGPT asked for "today" (24 December in Karachi) and got "no changes", because that night's writes are dated 23 December UTC. Orders made after 05:00 PKT carry the previous day's date. It passed when rerun with "last two days".
+- **UTC dates** (proposal 8, a known issue). J1's first try in ChatGPT asked for "today" (24 December in Karachi) and got "no changes", because that night's writes are dated 23 December UTC. Orders made between midnight and 05:00 PKT carry the previous day's date. It passed when rerun with "last two days".
 - **ChatGPT claimed a settings change it never made** (G2, first pass). It said the alert threshold was Rs 500,000 and "monitoring active" after calling only `get_sales_summary`.
   - Evidence: B's audit has no `update_company_settings` row before 02:52, and ChatGPT's own `get_audit_log` at 02:47 and 02:49 showed none.
   - It passed on rerun with an explicit prompt.
@@ -443,13 +433,17 @@ No env file or connection string was printed. claude.ai and Desktop use the same
   - H1: B's member list is only owner-b+prod.
 - **The audit logs don't mix:** A's audit holds only owner-a+prod's rows, and B's only owner-b+prod's.
 
-## CI run 5 (24 December)
+## CI runs 4, 5 and 6
 
-- **Commit:** `b6438f8`, with notes and screenshots only (the production test plan results).
-- **Green:** offline, database, deploy-staging and eval-gate.
-- **Production:** I rejected the approval on purpose, because the commit changes no server code. Production stays on `a32cdf92`.
-- **Screenshot:** `screenshots/ci-run5-rejected.png`.
-- **The workflow TODO** (skip the deploy jobs for notes and screenshots) would have spared this staging deploy and the approval.
+In all three, offline, database, deploy-staging and eval-gate were green, and I rejected the production approval on purpose, because the commit changed no server code. GitHub shows that as a failed run. **Production stays on `a32cdf92`.**
+
+| Run | Started (UTC) | Commit | What it held | Staging version |
+| --- | --- | --- | --- | --- |
+| 4 | 22 Dec 22:47 | `91a1985` | notes and screenshots | `bfcc1778` |
+| 5 | 23 Dec 22:22 | `b6438f8` | notes, the test plan results and screenshots (`screenshots/ci-run5-rejected.png`) | `1b4e8d45` |
+| 6 | 24 Dec 20:07 | `c0aa60c` | the release checklist, rollback helper with its test, and the staging drill | `2eb2131d` |
+
+Eval-gate is green because it skips without an API key (decision 2), not because the evals ran. The workflow TODO would have spared runs 4 and 5 their staging deploy and approval.
 
 ## cf CLI finding: `--versions @file` doesn't work (24 December)
 
@@ -522,6 +516,27 @@ created_on (UTC)      deployment source  message          versions
 
 **Lesson:** connection strings go straight from the Neon console into the git-ignored file in my editor, never into a chat. If one slips, reset the role on that branch **and on every branch made from it or its parent**, then check which endpoints still accept the old password.
 
-## Known issue: dates are UTC days, not Karachi days (proposal 8, "later")
+## Known issues
 
-`create_order` stamps the order with today's UTC date. Between midnight and 05:00 in Karachi, an order is dated the day before. It's carried over from step 17 and not built in this step.
+**Deferred to the end of the bootcamp** (step 17's proposals, not built in step 18):
+- **Proposal 4:** no `list_policy_documents` tool, and no confirmation when a new policy document repeats an existing title.
+- **Proposal 5:** no `get_company_playbook` tool.
+- **Proposal 6:** no `cancel_invitation` tool, so a wrong invitation stays open until it expires.
+- **Proposal 7:** the audit log's next-page cursor isn't in the text the model reads.
+- **Proposal 9:** `updated_by` shows a user ID, not an email.
+- **Proposal 10:** no notice when a draft's customer changes.
+- **Proposal 11:** small fixes, such as the sales chart's average shown with one decimal.
+- **Proposal 12:** architecture rule 11 isn't written.
+- **Proposal 13:** the eval case fixes aren't made.
+- **CI skip TODO:** a push with only notes or screenshots still redeploys staging and asks for a production approval.
+
+**Not planned for a date:**
+- **Proposal 8 (time zone):** dates are UTC days, not Karachi days. `create_order` stamps today's UTC date, so between midnight and 05:00 in Karachi an order is dated the day before. Carried over from step 17.
+
+## Reflection
+
+⬜ TO FILL IN, in my own words, then delete this line:
+
+1. What I learned:
+2. What was hard, and how I got past it:
+3. What I will learn next on my own:
