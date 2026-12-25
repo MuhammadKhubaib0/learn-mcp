@@ -151,6 +151,7 @@ order_date,customer_id,product_id,quantity
 | H2 | Invite teammate-a@example.com as a member. | `invite_member` | no widget (an accept link) | **yes:** a pending invitation | 1: claude.ai | ☐ | — | — | `H2-web.png` |
 
 - **H1:** only owner-b+prod, admin.
+- **H2, from version 0.12.0:** a confirmation comes first, naming the email and the role (a form in Claude, a question in ChatGPT). Nothing is saved until you agree. The results below are from 0.11.0, which didn't ask.
 - **H2:** you get a link to accept within 48 hours, and no email is sent. **Don't open the link.** The invitation can't be cancelled yet (there's no cancel-invitation tool, proposal 6), so it stays pending and expires by itself.
 - **remove_member** is covered by S3 (cancelled).
 

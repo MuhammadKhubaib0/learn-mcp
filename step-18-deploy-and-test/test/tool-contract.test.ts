@@ -9,7 +9,7 @@
 //   and all four annotations;
 // - read-only tools are never destructive; every destructive tool asks for a
 //   confirmation (its input has confirmation_token), and the confirmed tools
-//   are exactly the six step 16 chose;
+//   are exactly the seven listed in CONFIRMED (SECURITY.md, R2);
 // - each screen is linked from exactly the tools that should open it;
 // - every handler is withTenant(<its own name>) (ARCHITECTURE.md rule 6);
 // - no tool's input names a company or a user, and every input schema is
@@ -52,8 +52,9 @@ const TOOLS = [
   "submit_draft", "update_company_playbook", "update_company_settings", "view_draft", "whoami",
 ];
 
-// Step 16 (prompt 4): the tools that need the person's confirmation.
-const CONFIRMED = ["add_policy_document", "bulk_import_orders", "clear_draft", "remove_member", "update_company_playbook", "update_company_settings"];
+// The tools that need the person's confirmation: six from step 16 (prompt 4),
+// and invite_member from step 18 (REVIEW.md, "Review 1"): it gives access.
+const CONFIRMED = ["add_policy_document", "bulk_import_orders", "clear_draft", "invite_member", "remove_member", "update_company_playbook", "update_company_settings"];
 
 // Which screen each tool opens (MCP Apps, step 9 onward).
 const SCREENS: Record<string, string> = {
@@ -109,7 +110,7 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("5. the confirmed tools are exactly step 16's six, and every destructive tool is one of them", () => {
+  it("5. the confirmed tools are exactly these seven, and every destructive tool is one of them", () => {
     const confirmed = tools().filter(([, t]) => t.inputSchema?.shape && "confirmation_token" in t.inputSchema.shape).map(([n]) => n).sort();
     expect(confirmed).toEqual([...CONFIRMED].sort());
     for (const [name, t] of tools()) {

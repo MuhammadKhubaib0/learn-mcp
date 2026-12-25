@@ -269,4 +269,8 @@ Written on 25 December, from `NOTES.md`.
 8. **CI run 3 failed once** at deploy-staging with Cloudflare error 10013, while queue triggers were being updated. Re-running the failed jobs passed.
 9. **`cf` 1.1.0 refuses `--versions @file`,** so the rollback helper sends the versions as inline JSON.
 
+**Approved after the release**
+
+10. **`invite_member` asks for a confirmation (version 0.12.0).** The review of `d8c5eed` found that it gave access without one. My approval, on 25 December: "Fix it now. I approve this one server change only: invite_member asks for confirmation before it creates an invitation or raises a pending one's role." The code also asks before a plain renewal, because a renewal writes too: it extends how long the person can join.
+
 **Added by the README after the release:** the verification gate (`VERIFICATION.md`), this file and `REVIEW.md`. None of them gated `a32cdf92`.

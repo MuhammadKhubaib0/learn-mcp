@@ -10,7 +10,7 @@
 ## 1. Versioning
 
 - **Every Worker version carries its commit.** CI deploys with `--tag <short sha>` and `--message "CI <short sha>"`, so `npm run versions:staging` or `versions:production` maps each version to a commit.
-- **The server version** (`version` in `package.json` and in `createServer`, now **0.11.0**) goes up only in a release that changes server code:
+- **The server version** (`version` in `package.json` and in `createServer`, now **0.12.0**) goes up only in a release that changes server code:
   - patch: a fix;
   - minor: a new tool or field;
   - major: a tool removed or renamed, or an input changed so old calls break.
@@ -36,6 +36,15 @@
 - [ ] **Migrations are additive** (expand first, contract in a later release), so the version running now still works on the new schema. That is what keeps a rollback possible.
 - [ ] **Write down production's current version ID** (`npm run versions:production`, the top entry at 100%). It's the rollback target.
 - [ ] The `CHANGELOG.md` entry is written.
+
+**The verification gate (from the first release after `a32cdf92`).** All of it on staging, on the build being released, **before** I click Approve:
+- [ ] **Only the staging connector is on** in claude.ai and ChatGPT. Then `whoami` in both shows the right account. (On 25 December a question reached production because that connector was still on.)
+- [ ] `npm run verify:oracle`: 6 of 6 match, and the deliberate wrong answer is caught.
+- [ ] **The browser check:** the five oracle questions in claude.ai as A, question 5 in ChatGPT as B, plus whatever changed. The staging logs confirm each call.
+- [ ] **The eval cases** for every tool whose description changed, by hand in both clients. If the server instructions or several tools changed, all 30.
+- [ ] `VERIFICATION.md` names the tested commit and staging version, what failed, and what it doesn't prove.
+- [ ] `REVIEW.md` has a review of this release: nothing blocking is open, and every important finding is fixed or accepted by me with a reason in `NOTES.md`.
+- [ ] **This evidence is committed before the release.** That push starts a newer run. Reject the older run's production job, so the newer run can start, and approve the newer one only if `git diff --stat <tested commit> <evidence commit> -- step-18-deploy-and-test` shows documents and screenshots only.
 
 ## 4. Gradual rollout (for a risky change)
 
@@ -90,4 +99,5 @@ For staging, the same steps with `--mode staging` (no `--yes-production`).
 
 - [ ] `CHANGELOG.md` has the production version ID.
 - [ ] `NOTES.md` has the CI run, what was watched, and anything odd.
+- [ ] `whoami` and the changed tool work on production, in both clients, with the connector refreshed.
 - [ ] If anything was rolled back: the fix-forward commit is planned.

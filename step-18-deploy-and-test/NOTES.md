@@ -2,7 +2,7 @@
 
 **Live server (production):** https://learn-mcp-step-18.kmtmf54mvm.workers.dev/mcp (version `a32cdf92`, CI run 3)
 
-**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `2eb2131d`, CI run 6)
+**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `4ec753dd`, CI run 8)
 
 **Defence video:** ⬜ TO FILL IN: paste the link here (up to five minutes, opens without signing in)
 
@@ -445,6 +445,32 @@ In all three, offline, database, deploy-staging and eval-gate were green, and I 
 
 Eval-gate is green because it skips without an API key (decision 2), not because the evals ran. The workflow TODO would have spared runs 4 and 5 their staging deploy and approval.
 
+## CI runs 7 and 8, and GitHub Actions disabled on my fork (24 to 25 December)
+
+- **GitHub had disabled Actions on my fork.** I found it on 25 December and re-enabled them the same day. The push of `45c80b8` (the oracle) got no CI run, and I didn't start one.
+
+| Run | Started (UTC) | Commit | offline, database, deploy-staging, eval-gate | deploy-production | Staging version |
+| --- | --- | --- | --- | --- | --- |
+| 7 | 24 Dec 20:27 | `15f25e6` | all passed | "failure", as in the other rejected runs | `d55dd3c4` |
+| 8 | 24 Dec 20:42 | `a449e59` (the bootcamp sync) | all passed, the last at 20:51 | **cancelled** at 25 Dec 00:15, still waiting for approval | `4ec753dd` |
+
+- **Run 8 shows as "cancelled" after 3 h 32 min, but only its production job was.** It ran no step. Nearly all of that time was the wait for approval. I don't know what cancelled it, or whether it's connected to Actions being disabled.
+- **Staging was deployed by run 8:** version `4ec753dd-5ce0-4fb1-a1f3-311b50e3dd6f` ("CI a449e59"), at 100% since 24 December, 20:51:18 UTC, with its smoke test passed.
+- **Staging runs the same server as `45c80b8`:** between `a449e59` and `45c80b8` only `plan.md`, `REVIEW.md`, `verification/oracle.md` and `verification/raw-sales.csv` changed. `src`, `widgets`, `skills`, `policies`, `migrations`, `db`, the configs, `package.json` and the lockfile are identical.
+- **Production didn't change:** still `a32cdf92`.
+
+## Verification and review of `d8c5eed` (25 December, after the release)
+
+- **The check:** `VERIFICATION.md`. The server's answers and what the clients showed agree with my oracle, 6 of 6 each. The first ChatGPT run of question 5 was invalid, because it reached production.
+- **The review:** `REVIEW.md`, "Review 1": one blocking, three important and four minor findings.
+- **Blocking, `invite_member` without a confirmation:** I decided to fix it before the next release. Step 17's server has the same gap. I'm noting it and leaving that folder as submitted.
+
+**The three important findings** (approved by me on 26 December 2026)
+
+1. **No 30-prompt pass on step 18 before the release.** It didn't happen, and nothing here claims it did. The tools and their descriptions were the same as step 17's, which had a full pass. That lowers the risk, but it isn't a check of this server. **Next step:** before 0.12.0 is released, I run the changed tool's case (24) by hand in both clients on staging. A release that changes several tools or the server instructions gets all 30.
+2. **UTC dates.** Accepted for now. Orders, reports and filters all use the same UTC day, so the totals agree with each other. Changing it touches every date filter and the rows already stored, so it needs its own plan and tests. **What users will notice:** between midnight and 05:00 in Karachi an order gets the day before, and asking for the Karachi date is refused as a future date. **Next step:** proposal 8, at the end of the bootcamp.
+3. **`start_sales_report` and `generate_sales_report` overlap.** Accepted for now. Both build a correct report, and neither publishes one without an admin's approval. The first is for clients without MCP Tasks. **Next step:** with the deferred proposals, decide whether to merge them or make their descriptions clearer, then rerun cases 19 to 21 in both clients.
+
 ## cf CLI finding: `--versions @file` doesn't work (24 December)
 
 - **What happens:** in cf 1.1.0, `cf workers deployments create --versions @versions.json` fails with "Invalid JSON in --versions. Expected valid JSON.", with an absolute or a relative path, even though `--help` lists that form.
@@ -515,6 +541,32 @@ created_on (UTC)      deployment source  message          versions
 **Left over:** the `MIGRATION_DATABASE_URL` lines in `.dev.vars.step-13` … `.dev.vars.step-17` now hold old owner passwords. They're only for my own migrate and seed scripts on those graded branches, and get a new string if I ever need them.
 
 **Lesson:** connection strings go straight from the Neon console into the git-ignored file in my editor, never into a chat. If one slips, reset the role on that branch **and on every branch made from it or its parent**, then check which endpoints still accept the old password.
+
+## Fix: `invite_member` asks the person first (version 0.12.0, 25 December)
+
+**What changed:** the only server change I approved after Review 1.
+- **Before anything is written,** `invite_member` looks up what inviting that email would do, and asks with the existing `confirm()` helper: a form in Claude, two calls with a token in ChatGPT.
+- **The question** names the email and the role. For an admin it adds "This gives admin access", and for a pending member invitation it says "Raise the pending invitation … from member to ADMIN".
+- **The confirmation is tied to** the company, the user, the client, the email and the role. It works once, for five minutes. A changed email or role needs a new one.
+- **Renewing asks too,** even with the same role, because it extends how long the person can join.
+- **Also updated:** the tool's description, `destructiveHint: true`, `SECURITY.md` (R2), eval case 24, `TEST-PLAN.md` (H2), and the version in `package.json`, the lockfile and the server.
+
+**Proof that the test catches it:** the same seven tests in `test/invite-confirm.test.ts`, before and after the fix, on `step-18-dev`.
+- **Old code:** all 7 failed. The main one: "nothing may be written before the person confirms: expected [ { …(5) } ] to deeply equal []". The offline tool-contract test 5 failed too.
+- **New code:** all 7 pass.
+
+**Checks (25 to 26 December):**
+- Typecheck and architecture check: pass. Offline list: 117 passed, 52 skipped because they need a database.
+- **All 55 test files, live on `step-18-dev`: every one of the 484 tests passed, but not in one clean run.**
+  - **An earlier start was cut off from outside** and isn't counted.
+  - **The full run:** 409 passed, 50 failed, 25 skipped. Neon dropped hundreds of connections while three test processes ran at once.
+  - **I reran the 12 files with failures.** 11 passed. In the cross-tenant file one test, a queue message naming the other company, hit its 15-second limit three times.
+  - **That test passed when repeated with a 60-second limit,** set on the command line. No test file or assertion was changed to get a pass.
+- **The one clean run still to come is CI's database job,** on a local Postgres.
+
+**What it doesn't fix:** in ChatGPT the server can't see whether the model really asked the person before sending the token back (`SECURITY.md`, "The two-call fallback's limit").
+
+**Status:** not deployed. Staging and production still run the old code.
 
 ## Known issues
 

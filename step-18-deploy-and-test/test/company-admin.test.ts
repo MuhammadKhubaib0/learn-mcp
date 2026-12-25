@@ -71,17 +71,17 @@ describe("invite_member and accepting an invitation", { retry: LIVE_RETRY }, () 
   it("invites into the caller's company only, renews instead of piling up, and refuses an existing member", async () => {
     const admin = await signUpAndConnect("Renewing Admin");
     const email = uniqueEmail();
-    const first = await asUser(admin.accessToken, () => callTool("invite_member", { email: email.toUpperCase() }));
+    const first = await asUser(admin.accessToken, () => callConfirmed("invite_member", { email: email.toUpperCase() }));
     expect(first.isError).toBeFalsy();
     expect(first.structuredContent).toMatchObject({ invitation: { email, role: "member", renewed: false } });
-    const again = await asUser(admin.accessToken, () => callTool("invite_member", { email, role: "admin" }));
+    const again = await asUser(admin.accessToken, () => callConfirmed("invite_member", { email, role: "admin" }));
     expect(again.structuredContent).toMatchObject({ invitation: { email, role: "admin", renewed: true } });
     const urls = [first, again].map((r) => (r.structuredContent as { invitation: { accept_url: string } }).invitation.accept_url);
     expect(inviteId(urls[1]!)).toBe(inviteId(urls[0]!));
     const stored = await env.DB.prepare("select organizationId, role, status from invitation where email = ?").bind(email).all();
     expect(stored.results).toEqual([{ organizationId: admin.orgId, role: "admin", status: "pending" }]);
 
-    const self = await asUser(admin.accessToken, () => callTool("invite_member", { email: admin.email }));
+    const self = await asUser(admin.accessToken, () => callConfirmed("invite_member", { email: admin.email }));
     expect(self.isError).toBe(true);
     expect(self.content[0]!.text).toMatch(/already a member/);
   });
@@ -89,7 +89,7 @@ describe("invite_member and accepting an invitation", { retry: LIVE_RETRY }, () 
   it("accepts only for a signed-in user whose VERIFIED email matches; then they pick the company when connecting", async () => {
     const admin = await signUpAndConnect("Hiring Admin");
     const email = await signUp("New Hire", uniqueEmail(), false); // not verified yet
-    const made = await asUser(admin.accessToken, () => callTool("invite_member", { email }));
+    const made = await asUser(admin.accessToken, () => callConfirmed("invite_member", { email }));
     const id = inviteId((made.structuredContent as { invitation: { accept_url: string } }).invitation.accept_url);
 
     // Not signed in: nothing to see.
@@ -150,7 +150,7 @@ describe("remove_member", { retry: LIVE_RETRY }, () => {
   async function teamOfTwo(): Promise<{ admin: Connected; member: Connected }> {
     const admin = await signUpAndConnect("Team Admin");
     const email = await signUp("Team Member");
-    const made = await asUser(admin.accessToken, () => callTool("invite_member", { email }));
+    const made = await asUser(admin.accessToken, () => callConfirmed("invite_member", { email }));
     const id = inviteId((made.structuredContent as { invitation: { accept_url: string } }).invitation.accept_url);
     expect((await accept(id, await browserSignIn(email))).status).toBe(200);
     const tokens = await connect(email, PASSWORD, admin.orgId);

@@ -438,7 +438,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
 
       // An invitation A makes is for A's company, never B's.
       const email = uniqueEmail();
-      await asA(() => callTool("invite_member", { email }));
+      await asA(() => callConfirmed("invite_member", { email }));
       const invited = await env.DB.prepare("select organizationId from invitation where email = ?").bind(email).all();
       expect(invited.results).toEqual([{ organizationId: co.a.orgId }]);
     });
@@ -451,7 +451,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
       const password = "correct-horse-leaver";
       expect((await postJson("/api/auth/sign-up/email", { name: "Leaver", email, password })).status).toBe(200);
       await env.DB.prepare("update user set emailVerified = 1 where email = ?").bind(email).run();
-      const invite = await asB(() => callTool("invite_member", { email }));
+      const invite = await asB(() => callConfirmed("invite_member", { email }));
       const id = new URL((invite.structuredContent as { invitation: { accept_url: string } }).invitation.accept_url).searchParams.get("id")!;
       const session = await postJson("/api/auth/sign-in/email", { email, password });
       expect((await postJson("/api/auth/organization/accept-invitation", { invitationId: id }, cookiesFrom(session))).status).toBe(200);

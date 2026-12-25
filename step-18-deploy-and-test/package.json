@@ -1,6 +1,6 @@
 {
   "name": "learn-mcp-step-18",
-  "version": "0.1.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,12 +12,13 @@
     "dev": "cf dev --mode development",
     "pretest": "npm run build",
     "test": "vitest run",
-    "test:offline": "vitest run --silent=false test/user-state.test.ts test/imports.test.ts test/reports.test.ts test/tasks.test.ts test/events.test.ts test/webhooks.test.ts test/scopes.test.ts test/inputs.test.ts test/names.test.ts test/confirm.test.ts test/secrets.test.ts test/tokens.test.ts test/redirects.test.ts test/limits.test.ts test/injection.test.ts test/tool-contract.test.ts test/widget-helpers.test.ts test/observe.test.ts test/evals-cases.test.ts test/mcp-client.test.ts test/eval-gate.test.ts test/export-tools.test.ts test/rollback.test.ts",
+    "test:offline": "vitest run --silent=false test/user-state.test.ts test/imports.test.ts test/reports.test.ts test/tasks.test.ts test/events.test.ts test/webhooks.test.ts test/scopes.test.ts test/inputs.test.ts test/names.test.ts test/confirm.test.ts test/secrets.test.ts test/tokens.test.ts test/redirects.test.ts test/limits.test.ts test/injection.test.ts test/tool-contract.test.ts test/widget-helpers.test.ts test/observe.test.ts test/evals-cases.test.ts test/mcp-client.test.ts test/eval-gate.test.ts test/export-tools.test.ts test/rollback.test.ts test/oracle-check.test.ts",
     "test:staging": "node scripts/test-staging.ts",
     "evals": "node --env-file-if-exists=.dev.vars scripts/evals.ts",
     "evals:export-tools": "node scripts/export-tools.ts",
     "evals:ci": "node scripts/export-tools.ts && node scripts/evals.ts --part choice --tools-file evals/tools.json --check-baseline",
     "check:architecture": "bash scripts/check-architecture.sh",
+    "verify:oracle": "node scripts/verify-oracle.ts",
     "smoke:staging": "node scripts/smoke.ts --base https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev",
     "smoke:production": "node scripts/smoke.ts --base https://learn-mcp-step-18.kmtmf54mvm.workers.dev",
     "versions:staging": "cf workers deployments list --worker learn-mcp-step-18-staging --mode staging --profile step16",

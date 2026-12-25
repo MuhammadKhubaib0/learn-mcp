@@ -70,7 +70,7 @@ import { TABLES, describeSchema } from "./schema-info";
 import { GROUP_BY, getSalesSummary } from "./summary";
 import { createOrder, todayUtc } from "./create-order";
 import { CURRENCIES, MONTHS, SettingsSchema, clearCache, loadSettings, money, readCache, saveSettings, writeCache } from "./settings";
-import { INVITATION_HOURS, inviteMember, listMyCompanies, removeMember } from "./company-admin";
+import { INVITATION_HOURS, inviteMember, listMyCompanies, previewInvite, removeMember } from "./company-admin";
 import { embed } from "./embed";
 import { POLICY_RESULTS, PRODUCTS_DEFAULT, PRODUCTS_MAX, findProducts, searchPolicy } from "./search";
 import { MAX_DOCUMENT_BYTES, MAX_RULE_CHARS, MAX_RULES, PolicyFormatError, splitPolicy, textToEmbed } from "./passages";
@@ -398,7 +398,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-18",
-    version: "0.11.0",
+    version: "0.12.0",
   }, {
     // Step 17: a short tool-choice guide for the client (see SERVER_INSTRUCTIONS).
     instructions: SERVER_INSTRUCTIONS,
@@ -1351,10 +1351,11 @@ export function createServer(): McpServer {
     {
       title: "Invite someone to the company",
       description:
-        `Invites a person, by email, into the signed-in user's company as a member or an admin, and returns a link for them to accept within ${INVITATION_HOURS} hours. Stockroom sends NO email: give the link to the admin to pass on themselves. The person accepts on that page, signed in with exactly that email, and it must be a verified email. Inviting the same email again renews the same invitation. Only company admins may use it; for a member it returns a "not allowed" error. Use it only when an admin clearly asks to invite someone.`,
+        `Invites a person, by email, into the signed-in user's company as a member or an admin, and returns a link for them to accept within ${INVITATION_HOURS} hours. Stockroom sends NO email: give the link to the admin to pass on themselves. The person accepts on that page, signed in with exactly that email, and it must be a verified email. Inviting the same email again renews the same invitation, with the new role. The person using the app must confirm the email and the role first, and nothing is saved until they do; a changed email or role needs a new confirmation. Only company admins may use it; for a member it returns a "not allowed" error. Use it only when an admin clearly asks to invite someone.`,
       inputSchema: strictInput("invite_member", {
         email: email("email").describe("The invitee's email address. They must sign in with exactly this email to accept."),
-        role: z.enum(["member", "admin"], { error: "role must be member or admin." }).default("member").describe("Their role once they accept: member (default) or admin."),
+        role: z.enum(["member", "admin"], { error: "role must be member or admin." }).default("member").describe("Their role once they accept: member (default) or admin. Use admin only when the user asks for it: it gives admin access."),
+        ...confirmFields,
       }, " People are invited by email into your own company only."),
       outputSchema: z.object({
         invitation: z.object({
@@ -1365,10 +1366,35 @@ export function createServer(): McpServer {
           renewed: z.boolean().describe("True when a pending invitation for this email was renewed instead of a new one made."),
         }),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Destructive (step 18): it gives access, and renewing an invitation
+      // overwrites its earlier role and expiry.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    withTenant("invite_member", async ({ email: invitee, role }, tenant) => {
+    withTenant("invite_member", async (args, tenant, ctx) => {
+      const { email: invitee, role } = args;
       if (tenant.role !== "admin") return adminOnly("invite people to the company");
+      // Step 18: it gives access, so the PERSON confirms the email and the role
+      // before anything is written, renewals included. confirm() binds the
+      // answer to this company, user, email and role. The question comes from
+      // what is stored now, so it can say when a pending invitation is raised.
+      let now;
+      try {
+        now = await previewInvite(tenant, invitee);
+      } catch (error) {
+        console.error(JSON.stringify({ event: "storage_error", tool: "invite_member", ...logFields(tenant), ...safeErrorForLog(error) }));
+        return toolError("The invitation couldn't be checked just now. Nothing was changed. Try again in a minute.");
+      }
+      if (now.kind === "already_member") return toolError(`${now.email} is already a member of your company. Nothing was changed.`);
+      const what = now.kind === "new"
+        ? `Invite ${now.email} to your company as ${role === "admin" ? "an ADMIN" : "a member"}.`
+        : now.role === role
+          ? `Renew the pending invitation for ${now.email} as ${role === "admin" ? "an ADMIN" : "a member"}, for another ${INVITATION_HOURS} hours.`
+          : role === "admin"
+            ? `Raise the pending invitation for ${now.email} from ${now.role} to ADMIN.`
+            : `Change the pending invitation for ${now.email} from ${now.role} to member.`;
+      const access = role === "admin" ? " This gives admin access: they could invite and remove people, change settings and policies, and import orders." : "";
+      const confirmed = await confirm(ctx, tenant, { tool: "invite_member", args, summary: what + access });
+      if (!confirmed.ok) return confirmed.result as unknown as ReturnType<typeof toolError>;
       let result;
       try {
         result = await inviteMember(tenant, invitee, role);

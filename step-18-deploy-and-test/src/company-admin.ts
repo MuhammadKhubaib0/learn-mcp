@@ -75,6 +75,30 @@ async function memberByEmail(orgId: string, email: string) {
   return member ? { user, member } : null;
 }
 
+/** The invitation for this email in the caller's company that can still be accepted, if any. */
+async function pendingInvitation(orgId: string, email: string) {
+  const db = await adapter();
+  return (await db.findMany<{ id: string; role: string; expiresAt: Date }>({
+    model: "invitation",
+    where: [
+      { field: "organizationId", value: orgId },
+      { field: "email", value: email },
+      { field: "status", value: "pending" },
+    ],
+  })).find((i) => new Date(i.expiresAt) > new Date());
+}
+
+/**
+ * What inviting this email would do, read only (step 18): the tool puts it in
+ * the question the person confirms, before inviteMember writes anything.
+ */
+export async function previewInvite(tenant: TenantContext, emailInput: string): Promise<{ kind: "already_member"; email: string } | { kind: "new"; email: string } | { kind: "pending"; email: string; role: string }> {
+  const email = normalEmail(emailInput);
+  if (await memberByEmail(tenant.orgId, email)) return { kind: "already_member", email };
+  const pending = await pendingInvitation(tenant.orgId, email);
+  return pending ? { kind: "pending", email, role: pending.role } : { kind: "new", email };
+}
+
 export type InviteResult =
   | { kind: "already_member"; email: string }
   | { kind: "invited"; invitationId: string; email: string; role: Role; expiresAt: string; renewed: boolean };
@@ -82,7 +106,8 @@ export type InviteResult =
 /**
  * Invites an email into the CALLER's company, or renews the pending invitation
  * for that email (same link, new role and expiry), so a repeat doesn't pile up
- * invitations. Admin check is the caller's job (server.ts).
+ * invitations. The admin check and the person's confirmation are the caller's
+ * job (server.ts).
  */
 export async function inviteMember(tenant: TenantContext, emailInput: string, role: Role): Promise<InviteResult> {
   const email = normalEmail(emailInput);
@@ -90,14 +115,7 @@ export async function inviteMember(tenant: TenantContext, emailInput: string, ro
 
   const db = await adapter();
   const expiresAt = new Date(Date.now() + INVITATION_HOURS * 3600_000);
-  const pending = (await db.findMany<{ id: string; expiresAt: Date }>({
-    model: "invitation",
-    where: [
-      { field: "organizationId", value: tenant.orgId },
-      { field: "email", value: email },
-      { field: "status", value: "pending" },
-    ],
-  })).find((i) => new Date(i.expiresAt) > new Date());
+  const pending = await pendingInvitation(tenant.orgId, email);
 
   if (pending) {
     await db.update({

@@ -2,9 +2,16 @@
 
 Newest first. Each production release lists its Worker version ID. How releases work: `RELEASE.md`.
 
-## Unreleased
+## Unreleased: 0.12.0
 
-- The release checklist (`RELEASE.md`), this changelog, and a rollback helper (`scripts/rollback.ts`, `npm run rollback:staging` / `rollback:production`, `versions:staging` / `versions:production`). Tooling only: no server change.
+- **`invite_member` now asks the person to confirm** before it creates, renews or changes an invitation. The question names the email and the role, and says when it gives admin access or raises a pending invitation.
+  - **In claude.ai and Claude Desktop** it's a form. **In ChatGPT** it takes two calls: the first changes nothing and returns a `confirmation_token`.
+  - **For anything that calls it directly:** one call no longer invites. The tool has two new optional inputs, `confirmation_token` and `confirm_text`, as the other confirmed tools do, and it's now marked destructive.
+  - **Reconnect or refresh the connector** to read the new description.
+- **Migrations:** none. **Rollback:** nothing blocks going back to `a32cdf92`, but that brings back inviting without a confirmation.
+- **Versions now agree:** `package.json` said 0.1.0 while the server said 0.11.0. Both say 0.12.0.
+- **Verification tooling** (no server change): `npm run verify:oracle` and its test.
+- **Release tooling** (no server change): the release checklist (`RELEASE.md`), this changelog, and a rollback helper (`scripts/rollback.ts`, `npm run rollback:staging` / `rollback:production`, `versions:staging` / `versions:production`).
 - A practice rollback on staging (see `NOTES.md`).
 
 ## 0.11.0: production live (24 December 2026)
