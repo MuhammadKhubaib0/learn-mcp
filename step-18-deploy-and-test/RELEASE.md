@@ -10,7 +10,7 @@
 ## 1. Versioning
 
 - **Every Worker version carries its commit.** CI deploys with `--tag <short sha>` and `--message "CI <short sha>"`, so `npm run versions:staging` or `versions:production` maps each version to a commit.
-- **The server version** (`version` in `package.json` and in `createServer`, now **0.12.0**) goes up only in a release that changes server code:
+- **The server version** (`version` in `package.json` and in `createServer`, now **0.12.1**) goes up only in a release that changes server code:
   - patch: a fix;
   - minor: a new tool or field;
   - major: a tool removed or renamed, or an input changed so old calls break.

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { LIVE_RETRY } from "./live-retry";
 import { asUser, callTool, modernRaw } from "./mcp-client";
 import { type Connected, connect, postJson, signUpAndConnect, uniqueEmail } from "./oauth";
-import { CONFIRM_FIELDS, TYPED_SCHEMA, YES_NO_SCHEMA, argsHash, bindOf, type ConfirmPayload } from "../src/confirm";
+import { CONFIRM_FIELDS, TYPED_SCHEMA, YES_NO_SCHEMA, argsHash, bindOf, confirmFields, type ConfirmPayload } from "../src/confirm";
 
 const ELICIT = { elicitation: {} };
 const KEY = (env as { REQUEST_STATE_SECRET: string }).REQUEST_STATE_SECRET;
@@ -23,7 +23,12 @@ describe("confirmation building blocks (offline)", () => {
     expect([...CONFIRM_FIELDS]).toEqual(["confirmation_token", "confirm_text"]);
   });
 
-  it("2. the forms ask only for confirm or confirm_text: never a password, token, card or other secret", () => {
+  it("2. the forms ask only for confirm or confirm_text: never a password, token, card or other secret; the fallback's fields say who must agree", () => {
+    // 0.12.1: ChatGPT took "the person" to be the one invited.
+    for (const field of Object.values(confirmFields)) {
+      expect(field.description).toContain("the user of this chat: the person who is signed in and making this request");
+      expect(field.description).toContain("It is not the person named in the request, and no one else needs to agree.");
+    }
     for (const schema of [YES_NO_SCHEMA, TYPED_SCHEMA]) {
       const json = z.toJSONSchema(schema) as { properties: Record<string, unknown> };
       expect(Object.keys(json.properties).every((k) => k === "confirm" || k === "confirm_text")).toBe(true);
@@ -165,6 +170,8 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
     expect(first.isError).toBe(true);
     const text = first.content[0]!.text;
     expect(text).toMatch(/Nothing was changed yet/);
+    expect(text).toContain("the user of this chat: the person who is signed in and making this request"); // typed confirmations
+    expect(text).toContain("It is not the person named in the request, and no one else needs to agree.");
     const token = text.match(/confirmation_token: (\S+)/)![1]!;
     expect(await isMember(m)).toBe(true);
     const wrong = await asUser(admin.accessToken, () => callTool("remove_member", { email: m.email, confirmation_token: token, confirm_text: "nope" }));

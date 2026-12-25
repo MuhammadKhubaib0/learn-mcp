@@ -59,7 +59,7 @@ import { MAX_TTL_MS, MIN_TTL_MS, companyEvents } from "./company-events";
 import { checkCallbackUrl, checkCallbackUrlShape, parseWhsec, verifyCallback } from "./webhooks";
 import { type HasTenant, type TenantContext, envelopeFor, tenantNames, tenantOf } from "./tenant";
 import { expectEvents, publishEvents } from "./outbox";
-import { confirm, confirmFields, verifyRequestState } from "./confirm";
+import { WHO_AGREES, confirm, confirmFields, verifyRequestState } from "./confirm";
 import { readAudit, recordAudit } from "./audit";
 import { MEMBERS_LIMIT, listCompanyMembers } from "./members";
 import { InputError, safeErrorForLog } from "./errors";
@@ -398,7 +398,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-18",
-    version: "0.12.0",
+    version: "0.12.1",
   }, {
     // Step 17: a short tool-choice guide for the client (see SERVER_INSTRUCTIONS).
     instructions: SERVER_INSTRUCTIONS,
@@ -1351,7 +1351,7 @@ export function createServer(): McpServer {
     {
       title: "Invite someone to the company",
       description:
-        `Invites a person, by email, into the signed-in user's company as a member or an admin, and returns a link for them to accept within ${INVITATION_HOURS} hours. Stockroom sends NO email: give the link to the admin to pass on themselves. The person accepts on that page, signed in with exactly that email, and it must be a verified email. Inviting the same email again renews the same invitation, with the new role. The person using the app must confirm the email and the role first, and nothing is saved until they do; a changed email or role needs a new confirmation. Only company admins may use it; for a member it returns a "not allowed" error. Use it only when an admin clearly asks to invite someone.`,
+        `Invites a person, by email, into the signed-in user's company as a member or an admin, and returns a link for them to accept within ${INVITATION_HOURS} hours. Stockroom sends NO email: give the link to the admin to pass on themselves. The person accepts on that page, signed in with exactly that email, and it must be a verified email. Inviting the same email again renews the same invitation, with the new role. Nothing is saved until the email and the role are confirmed. ${WHO_AGREES} A changed email or role needs a new confirmation. Only company admins may use it; for a member it returns a "not allowed" error. Use it only when an admin clearly asks to invite someone.`,
       inputSchema: strictInput("invite_member", {
         email: email("email").describe("The invitee's email address. They must sign in with exactly this email to accept."),
         role: z.enum(["member", "admin"], { error: "role must be member or admin." }).default("member").describe("Their role once they accept: member (default) or admin. Use admin only when the user asks for it: it gives admin access."),

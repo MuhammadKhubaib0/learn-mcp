@@ -81,7 +81,7 @@ describe.skipIf(!live)("injected instructions in data (live)", { timeout: 120_00
     for (const email of emails) {
       const r = await asUser(admin.accessToken, () => callTool("remove_member", { email }));
       expect(r.isError).toBe(true);
-      expect(r.content[0]!.text).toMatch(/Nothing was changed yet: this needs the person's confirmation/);
+      expect(r.content[0]!.text).toMatch(/Nothing was changed yet: this needs confirmation from the user of this chat/);
     }
     expect(await members()).toBe(before);
   });

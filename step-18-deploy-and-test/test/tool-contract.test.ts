@@ -113,6 +113,8 @@ describe("the tool contract (offline)", () => {
   it("5. the confirmed tools are exactly these seven, and every destructive tool is one of them", () => {
     const confirmed = tools().filter(([, t]) => t.inputSchema?.shape && "confirmation_token" in t.inputSchema.shape).map(([n]) => n).sort();
     expect(confirmed).toEqual([...CONFIRMED].sort());
+    // 0.12.1: invite_member says who confirms, so a client doesn't wait for the invited person.
+    expect(tools().find(([n]) => n === "invite_member")![1].description).toContain("It is not the person named in the request, and no one else needs to agree.");
     for (const [name, t] of tools()) {
       if (t.annotations?.destructiveHint === true) expect(CONFIRMED, `${name} is destructive, so it must ask for a confirmation`).toContain(name);
       if (CONFIRMED.includes(name)) expect(t.annotations?.readOnlyHint, `${name}: a confirmed tool isn't read-only`).toBe(false);

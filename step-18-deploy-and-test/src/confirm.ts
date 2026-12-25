@@ -105,6 +105,13 @@ function clientDeclaresElicitation(ctx: ServerContext): boolean {
   return !!caps && typeof caps.elicitation === "object" && caps.elicitation !== null;
 }
 
+/**
+ * Who must agree, in the same words everywhere a model reads it (0.12.1).
+ * "The person" alone was read by ChatGPT as the person being invited.
+ */
+export const WHO_AGREES =
+  "The one who must agree is the user of this chat: the person who is signed in and making this request. It is not the person named in the request, and no one else needs to agree.";
+
 /** The two forms. Only these fields, ever. */
 export const YES_NO_SCHEMA = z.object({ confirm: z.boolean().describe("Yes to go ahead, no to stop.") });
 export const TYPED_SCHEMA = z.object({ confirm_text: z.string().max(254).describe("Type exactly what the message asks for.") });
@@ -185,11 +192,11 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
   if (typeof token !== "string" || token === "") {
     const minted = await codec().mint(await fresh(), ctx);
     const how = spec.typed
-      ? `Ask the person first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below) and confirm_text set to what they type (${spec.typed === "CLEAR" ? "CLEAR" : `the email ${spec.typed}`}).`
-      : `Ask the person first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below).`;
+      ? `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below) and confirm_text set to what they type (${spec.typed === "CLEAR" ? "CLEAR" : `the email ${spec.typed}`}).`
+      : `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below).`;
     return {
       ok: false,
-      result: refuse(`Nothing was changed yet: this needs the person's confirmation. ${ask}\n${how} It works once, for ${TTL_SECONDS / 60} minutes.\nconfirmation_token: ${minted}`),
+      result: refuse(`Nothing was changed yet: this needs confirmation from the user of this chat. ${ask}\n${how} It works once, for ${TTL_SECONDS / 60} minutes.\nconfirmation_token: ${minted}`),
     };
   }
   let payload: ConfirmPayload;
@@ -204,7 +211,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
 /** The two fallback fields, added to each confirmed tool's input schema. */
 export const confirmFields = {
   confirmation_token: z.string().max(2000).optional()
-    .describe("Only for clients that can't show a confirmation form: the token from this tool's first answer, sent back after the PERSON has agreed."),
+    .describe(`Only for clients that can't show a confirmation form: the token from this tool's first answer, sent back after the user has agreed. ${WHO_AGREES}`),
   confirm_text: z.string().max(254).optional()
-    .describe("Only with confirmation_token, for actions that can't be undone: exactly what the person typed to confirm."),
+    .describe(`Only with confirmation_token, for actions that can't be undone: exactly what the user typed to confirm. ${WHO_AGREES}`),
 };

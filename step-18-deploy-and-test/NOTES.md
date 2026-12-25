@@ -568,6 +568,14 @@ created_on (UTC)      deployment source  message          versions
 
 **Status:** not deployed. Staging and production still run the old code.
 
+## Fix: who has to confirm, in ChatGPT (version 0.12.1, 26 December)
+
+- **What I found on staging (0.12.0, commit `d424c0f`):** `invite_member` worked in Claude but couldn't be completed in ChatGPT. It read "Ask the person first" as the invited person's agreement, even after I said I was the admin confirming.
+- **The fix is wording only:** it now says the user of this chat must agree, not the person named in the request. The confirmation's rules didn't change.
+- **Refresh ChatGPT's connector after any release that changes a tool's inputs.** It still had the old tool list, without `confirmation_token`, until I refreshed it.
+- **Left on staging:** company A has a pending invitation for teammate-a@example.com, from the Claude check. It expires after 48 hours.
+- **Still to prove:** that ChatGPT now completes it. Tests check the words, not how a model reads them.
+
 ## Known issues
 
 **Deferred to the end of the bootcamp** (step 17's proposals, not built in step 18):

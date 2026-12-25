@@ -88,6 +88,9 @@ describe.skipIf(!live)("invite_member asks the person first (live)", { timeout: 
     expect(first.isError).toBe(true);
     expect(first.content[0]!.text).toContain(email);
     expect(first.content[0]!.text).toMatch(/Nothing was changed yet/);
+    // 0.12.1: the admin in the chat agrees, not the person being invited.
+    expect(first.content[0]!.text).toContain("the user of this chat: the person who is signed in and making this request");
+    expect(first.content[0]!.text).toContain("It is not the person named in the request, and no one else needs to agree.");
 
     const done = await twoCall(admin, { email }, token);
     expect(done.isError, JSON.stringify(done)).toBeFalsy();

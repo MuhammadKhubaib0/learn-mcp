@@ -2,7 +2,13 @@
 
 Newest first. Each production release lists its Worker version ID. How releases work: `RELEASE.md`.
 
-## Unreleased: 0.12.0
+## Unreleased: 0.12.1
+
+- **Clearer wording for clients without a confirmation form (ChatGPT).** The confirmation now says that the user of the chat must agree, not the person named in the request. In 0.12.0, ChatGPT waited for the invited person's agreement. This covers all seven tools that ask for a confirmation.
+- **Wording only:** the token, what it's tied to, its expiry and the form in Claude are unchanged.
+- **Refresh the connector** in ChatGPT after this release, and after any release that changes a tool's inputs.
+
+## Unreleased: 0.12.0 (staging only)
 
 - **`invite_member` now asks the person to confirm** before it creates, renews or changes an invitation. The question names the email and the role, and says when it gives admin access or raises a pending invitation.
   - **In claude.ai and Claude Desktop** it's a form. **In ChatGPT** it takes two calls: the first changes nothing and returns a `confirmation_token`.
