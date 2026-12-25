@@ -1,0 +1,369 @@
+order_number,order_date,customer_name,customer_email,product,quantity,unit_price
+SO-0001,2025-12-02,Green Valley Superstore,orders@greenvalley.example,Biscuits Family Pack,12,280
+SO-0001,2025-12-02,Green Valley Superstore,orders@greenvalley.example,Whole Wheat Flour 10kg,8,1350
+SO-0001,2025-12-02,Green Valley Superstore,orders@greenvalley.example,Sugar 1kg,7,160
+SO-0002,2025-12-07,Khyber Cash & Carry,orders@khyber-cc.example,Laundry Detergent 2kg,8,1180
+SO-0002,2025-12-07,Khyber Cash & Carry,orders@khyber-cc.example,Sugar 1kg,35,160
+SO-0003,2025-12-12,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,10,290
+SO-0003,2025-12-12,Madina Store,orders@madina-store.example,Basmati Rice 5kg,5,2400
+SO-0003,2025-12-12,Madina Store,orders@madina-store.example,Salted Crisps 50g x12,8,720
+SO-0004,2025-12-13,City Mart,purchasing@citymart.example,Cooking Oil 5L,9,2650
+SO-0004,2025-12-13,City Mart,purchasing@citymart.example,Sugar 1kg,39,160
+SO-0004,2025-12-13,City Mart,purchasing@citymart.example,Dishwash Liquid 1L,3,495
+SO-0005,2025-12-13,Madina Store,orders@madina-store.example,Cooking Oil 5L,11,2650
+SO-0006,2025-12-14,Gulshan Traders,gulshan.traders@example.com,Basmati Rice 5kg,7,2400
+SO-0006,2025-12-14,Gulshan Traders,gulshan.traders@example.com,Cooking Oil 5L,11,2650
+SO-0006,2025-12-14,Gulshan Traders,gulshan.traders@example.com,Dishwash Liquid 1L,9,495
+SO-0007,2025-12-16,City Mart,purchasing@citymart.example,Basmati Rice 5kg,10,2400
+SO-0007,2025-12-16,City Mart,purchasing@citymart.example,Sugar 1kg,17,160
+SO-0007,2025-12-16,City Mart,purchasing@citymart.example,Laundry Detergent 2kg,1,1180
+SO-0008,2025-12-18,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,1,1650
+SO-0009,2025-12-19,Al Noor Traders,buying@alnoor-traders.example,Sugar 1kg,14,160
+SO-0009,2025-12-19,Al Noor Traders,buying@alnoor-traders.example,Mineral Water 1.5L x6,18,540
+SO-0009,2025-12-19,Al Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,15,495
+SO-0010,2025-12-27,Green Valley Superstore,orders@greenvalley.example,Basmati Rice 5kg,2,2400
+SO-0011,2025-12-28,Pak Bazaar,orders@pakbazaar.example,Salted Crisps 50g x12,8,720
+SO-0011,2025-12-28,Pak Bazaar,orders@pakbazaar.example,Toilet Soap x4,15,520
+SO-0012,2025-12-30,Al-Noor Traders,buying@alnoor-traders.example,Mineral Water 1.5L x6,13,540
+SO-0012,2025-12-30,Al-Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,13,495
+SO-0012,2025-12-30,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,15,2400
+SO-0013,2026-01-04,Al-Noor Traders,buying@alnoor-traders.example,Sugar 1kg,12,160
+SO-0013,2026-01-04,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,1,1650
+SO-0013,2026-01-04,Al-Noor Traders,buying@alnoor-traders.example,Salted Crisps 50g x12,2,720
+SO-0013,2026-01-04,Al-Noor Traders,buying@alnoor-traders.example,Whole Wheat Flour 10kg,3,1350
+SO-0014,2026-01-09,Sindh Wholesale,accounts@sindh-wholesale.example,Mineral Water 1.5L x6,20,540
+SO-0014,2026-01-09,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,3,1650
+SO-0015,2026-01-10,Saddar General Store,saddar.store@example.com,Sugar 1kg,21,160
+SO-0015,2026-01-10,Saddar General Store,saddar.store@example.com,Toilet Soap x4,11,520
+SO-0016,2026-01-11,Daily Needs,dailyneeds@example.com,Mineral Water 1.5L x6,7,540
+SO-0016,2026-01-11,Daily Needs,dailyneeds@example.com,Toilet Soap x4,15,520
+SO-0016,2026-01-11,Daily Needs,dailyneeds@example.com,Sugar 1kg,22,160
+SO-0017,2026-01-15,Multan Mart,hello@multan-mart.example,Mineral Water 1.5L x6,6,540
+SO-0017,2026-01-15,Multan Mart,hello@multan-mart.example,Whole Wheat Flour 10kg,3,1350
+SO-0017,2026-01-15,Multan Mart,hello@multan-mart.example,Biscuits Family Pack,12,280
+SO-0017,2026-01-15,Multan Mart,hello@multan-mart.example,Black Tea 950g,1,1650
+SO-0018,2026-01-18,City Mart,purchasing@citymart.example,Dishwash Liquid 1L,12,495
+SO-0018,2026-01-18,City Mart,purchasing@citymart.example,Laundry Detergent 2kg,6,1180
+SO-0019,2026-01-19,Khyber Cash & Carry,orders@khyber-cc.example,Biscuits Family Pack,6,280
+SO-0019,2026-01-19,Khyber Cash & Carry,orders@khyber-cc.example,Basmati Rice 5kg,11,2400
+SO-0019,2026-01-19,Khyber Cash & Carry,orders@khyber-cc.example,Laundry Detergent 2kg,1,1180
+SO-0019,2026-01-19,Khyber Cash & Carry,orders@khyber-cc.example,Black Tea 950g,1,1650
+SO-0020,2026-01-20,Madina Store,orders@madina-store.example,Laundry Detergent 2kg,9,1180
+SO-0020,2026-01-20,Madina Store,orders@madina-store.example,Whole Wheat Flour 10kg,7,1350
+SO-0020,2026-01-20,Madina Store,orders@madina-store.example,Mineral Water 1.5L x6,13,540
+SO-0020,2026-01-20,Madina Store,orders@madina-store.example,Cooking Oil 5L,2,2650
+SO-0021,2026-01-25,Pak Bazaar,orders@pakbazaar.example,Red Chilli Powder 200g,16,290
+SO-0021,2026-01-25,Pak Bazaar,orders@pakbazaar.example,Whole Wheat Flour 10kg,8,1350
+SO-0022,2026-01-29,Sindh Wholesale,accounts@sindh-wholesale.example,Red Chilli Powder 200g,4,290
+SO-0023,2026-02-05,Al-Noor Traders,buying@alnoor-traders.example,Laundry Detergent 2kg,3,1180
+SO-0024,2026-02-06,Sindh Wholesale,accounts@sindh-wholesale.example,Mineral Water 1.5L x6,10,540
+SO-0024,2026-02-06,Sindh Wholesale,accounts@sindh-wholesale.example,Basmati Rice 5kg,5,2400
+SO-0024,2026-02-06,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,4,1650
+SO-0024,2026-02-06,Sindh Wholesale,accounts@sindh-wholesale.example,Daal Chana 1kg,25,340
+SO-0025,2026-02-10,Al Noor Traders,buying@alnoor-traders.example,Daal Chana 1kg,6,340
+SO-0025,2026-02-10,Al Noor Traders,buying@alnoor-traders.example,Cooking Oil 5L,9,2650
+SO-0025,2026-02-10,Al Noor Traders,buying@alnoor-traders.example,Sugar 1kg,40,160
+SO-0025,2026-02-10,Al Noor Traders,buying@alnoor-traders.example,Salted Crisps 50g x12,6,720
+SO-0026,2026-02-12,Faisal Kiryana,faisal@faisal-kiryana.example,Salted Crisps 50g x12,6,720
+SO-0026,2026-02-12,Faisal Kiryana,faisal@faisal-kiryana.example,Sugar 1kg,34,160
+SO-0026,2026-02-12,Faisal Kiryana,faisal@faisal-kiryana.example,Dishwash Liquid 1L,12,495
+SO-0026,2026-02-12,Faisal Kiryana,faisal@faisal-kiryana.example,Cooking Oil 5L,2,2650
+SO-0027,2026-02-13,Al-Noor Traders,buying@alnoor-traders.example,Biscuits Family Pack,5,280
+SO-0027,2026-02-13,Al-Noor Traders,buying@alnoor-traders.example,Whole Wheat Flour 10kg,12,1350
+SO-0027,2026-02-13,Al-Noor Traders,buying@alnoor-traders.example,Red Chilli Powder 200g,3,290
+SO-0028,2026-02-16,Al-Noor Traders,buying@alnoor-traders.example,Whole Wheat Flour 10kg,12,1350
+SO-0028,2026-02-16,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,10,2400
+SO-0028,2026-02-16,Al-Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,6,495
+SO-0029,2026-02-16,Pak Bazaar,orders@pakbazaar.example,Mineral Water 1.5L x6,14,540
+SO-0029,2026-02-16,Pak Bazaar,orders@pakbazaar.example,Whole Wheat Flour 10kg,2,1350
+SO-0030,2026-02-17,Madina Store,orders@madina-store.example,Daal Chana 1kg,9,340
+SO-0030,2026-02-17,Madina Store,orders@madina-store.example,Cooking Oil 5L,12,2650
+SO-0030,2026-02-17,Madina Store,orders@madina-store.example,Dishwash Liquid 1L,10,495
+SO-0031,2026-02-20,Faisal Kiryana,faisal@faisal-kiryana.example,Whole Wheat Flour 10kg,14,1350
+SO-0032,2026-02-20,Pak Bazaar,orders@pakbazaar.example,Black Tea 950g,9,1650
+SO-0032,2026-02-20,Pak Bazaar,orders@pakbazaar.example,Toilet Soap x4,6,520
+SO-0032,2026-02-20,Pak Bazaar,orders@pakbazaar.example,Red Chilli Powder 200g,15,290
+SO-0032,2026-02-20,Pak Bazaar,orders@pakbazaar.example,Whole Wheat Flour 10kg,6,1350
+SO-0033,2026-02-24,Multan Mart,hello@multan-mart.example,Cooking Oil 5L,5,2650
+SO-0033,2026-02-24,Multan Mart,hello@multan-mart.example,Basmati Rice 5kg,9,2400
+SO-0033,2026-02-24,Multan Mart,hello@multan-mart.example,Dishwash Liquid 1L,5,495
+SO-0033,2026-02-24,Multan Mart,hello@multan-mart.example,Mineral Water 1.5L x6,7,540
+SO-0034,2026-02-26,Multan Mart,hello@multan-mart.example,Cooking Oil 5L,1,2650
+SO-0034,2026-02-26,Multan Mart,hello@multan-mart.example,Mineral Water 1.5L x6,18,540
+SO-0034,2026-02-26,Multan Mart,hello@multan-mart.example,Laundry Detergent 2kg,3,1180
+SO-0034,2026-02-26,Multan Mart,hello@multan-mart.example,Basmati Rice 5kg,13,2400
+SO-0035,2026-02-26,Pak Bazaar,orders@pakbazaar.example,Basmati Rice 5kg,6,2400
+SO-0035,2026-02-26,Pak Bazaar,orders@pakbazaar.example,Cooking Oil 5L,4,2650
+SO-0035,2026-02-26,Pak Bazaar,orders@pakbazaar.example,Laundry Detergent 2kg,2,1180
+SO-0036,2026-02-28,Daily Needs,dailyneeds@example.com,Sugar 1kg,17,160
+SO-0036,2026-02-28,Daily Needs,dailyneeds@example.com,Whole Wheat Flour 10kg,10,1350
+SO-0036,2026-02-28,Daily Needs,dailyneeds@example.com,Daal Chana 1kg,21,340
+SO-0037,2026-03-01,Saddar General Store,saddar.store@example.com,Sugar 1kg,23,160
+SO-0037,2026-03-01,Saddar General Store,saddar.store@example.com,Black Tea 950g,2,1650
+SO-0037,2026-03-01,Saddar General Store,saddar.store@example.com,Whole Wheat Flour 10kg,13,1350
+SO-0038,2026-03-01,Saddar General Store,saddar.store@example.com,Whole Wheat Flour 10kg,6,1350
+SO-0038,2026-03-01,Saddar General Store,saddar.store@example.com,Red Chilli Powder 200g,18,290
+SO-0039,2026-03-04,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,7,2400
+SO-0039,2026-03-04,Al-Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,14,495
+SO-0040,2026-03-04,Saddar General Store,saddar.store@example.com,Basmati Rice 5kg,18,2400
+SO-0040,2026-03-04,Saddar General Store,saddar.store@example.com,Dishwash Liquid 1L,10,495
+SO-0040,2026-03-04,Saddar General Store,saddar.store@example.com,Cooking Oil 5L,3,2650
+SO-0040,2026-03-04,Saddar General Store,saddar.store@example.com,Sugar 1kg,10,160
+SO-0041,2026-03-08,Green Valley Superstore,orders@greenvalley.example,Sugar 1kg,13,160
+SO-0041,2026-03-08,Green Valley Superstore,orders@greenvalley.example,Mineral Water 1.5L x6,16,540
+SO-0041,2026-03-08,Green Valley Superstore,orders@greenvalley.example,Whole Wheat Flour 10kg,14,1350
+SO-0042,2026-03-13,Sindh Wholesale,accounts@sindh-wholesale.example,Red Chilli Powder 200g,19,290
+SO-0042,2026-03-13,Sindh Wholesale,accounts@sindh-wholesale.example,Cooking Oil 5L,3,2650
+SO-0042,2026-03-13,Sindh Wholesale,accounts@sindh-wholesale.example,Basmati Rice 5kg,9,2400
+SO-0042,2026-03-13,Sindh Wholesale,accounts@sindh-wholesale.example,Daal Chana 1kg,7,340
+SO-0043,2026-03-14,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,6,2400
+SO-0043,2026-03-14,Al-Noor Traders,buying@alnoor-traders.example,Cooking Oil 5L,2,2650
+SO-0043,2026-03-14,Al-Noor Traders,buying@alnoor-traders.example,Whole Wheat Flour 10kg,3,1350
+SO-0043,2026-03-14,Al-Noor Traders,buying@alnoor-traders.example,Salted Crisps 50g x12,9,720
+SO-0044,2026-03-14,Bismillah General Store,bismillah.store@example.com,Saffron 1g,3,1200
+SO-0045,2026-03-16,Green Valley Superstore,orders@greenvalley.example,Mineral Water 1.5L x6,6,540
+SO-0045,2026-03-16,Green Valley Superstore,orders@greenvalley.example,Red Chilli Powder 200g,10,290
+SO-0045,2026-03-16,Green Valley Superstore,orders@greenvalley.example,Black Tea 950g,8,1650
+SO-0046,2026-03-16,Multan Mart,hello@multan-mart.example,Sugar 1kg,33,160
+SO-0046,2026-03-16,Multan Mart,hello@multan-mart.example,Dishwash Liquid 1L,4,495
+SO-0047,2026-03-28,Sindh Wholesale,accounts@sindh-wholesale.example,Mineral Water 1.5L x6,13,540
+SO-0047,2026-03-28,Sindh Wholesale,accounts@sindh-wholesale.example,Dishwash Liquid 1L,14,495
+SO-0047,2026-03-28,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,9,1650
+SO-0048,2026-04-01,Khyber Cash & Carry,orders@khyber-cc.example,Basmati Rice 5kg,11,2400
+SO-0048,2026-04-01,Khyber Cash & Carry,orders@khyber-cc.example,Cooking Oil 5L,5,2650
+SO-0048,2026-04-01,Khyber Cash & Carry,orders@khyber-cc.example,Red Chilli Powder 200g,7,290
+SO-0048,2026-04-01,Khyber Cash & Carry,orders@khyber-cc.example,Whole Wheat Flour 10kg,12,1350
+SO-0049,2026-04-05,Al Noor Traders,buying@alnoor-traders.example,Whole Wheat Flour 10kg,9,1350
+SO-0049,2026-04-05,Al Noor Traders,buying@alnoor-traders.example,Black Tea 950g,6,1650
+SO-0049,2026-04-05,Al Noor Traders,buying@alnoor-traders.example,Salted Crisps 50g x12,5,720
+SO-0050,2026-04-07,Green Valley Superstore,orders@greenvalley.example,Mineral Water 1.5L x6,20,540
+SO-0051,2026-04-08,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,18,2400
+SO-0051,2026-04-08,Al-Noor Traders,buying@alnoor-traders.example,Cooking Oil 5L,12,2650
+SO-0051,2026-04-08,Al-Noor Traders,buying@alnoor-traders.example,Sugar 1kg,20,175
+SO-0051,2026-04-08,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,7,1650
+SO-0052,2026-04-11,Khyber Cash & Carry,orders@khyber-cc.example,Toilet Soap x4,3,520
+SO-0052,2026-04-11,Khyber Cash & Carry,orders@khyber-cc.example,Daal Chana 1kg,22,340
+SO-0053,2026-04-12,Faisal Kiryana,faisal@faisal-kiryana.example,Salted Crisps 50g x12,3,720
+SO-0053,2026-04-12,Faisal Kiryana,faisal@faisal-kiryana.example,Mineral Water 1.5L x6,9,540
+SO-0054,2026-04-13,Gulshan Traders,gulshan.traders@example.com,Daal Chana 1kg,22,340
+SO-0054,2026-04-13,Gulshan Traders,gulshan.traders@example.com,Mineral Water 1.5L x6,8,540
+SO-0055,2026-04-16,Pak Bazaar,orders@pakbazaar.example,Red Chilli Powder 200g,14,290
+SO-0056,2026-04-25,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,10,1650
+SO-0057,2026-04-29,Al-Noor Traders,buying@alnoor-traders.example,Red Chilli Powder 200g,13,290
+SO-0057,2026-04-29,Al-Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,5,495
+SO-0057,2026-04-29,Al-Noor Traders,buying@alnoor-traders.example,Salted Crisps 50g x12,5,720
+SO-0058,2026-04-29,Multan Mart,hello@multan-mart.example,Red Chilli Powder 200g,17,290
+SO-0058,2026-04-29,Multan Mart,hello@multan-mart.example,Toilet Soap x4,3,520
+SO-0058,2026-04-29,Multan Mart,hello@multan-mart.example,Basmati Rice 5kg,7,2400
+SO-0058,2026-04-29,Multan Mart,hello@multan-mart.example,Mineral Water 1.5L x6,6,540
+SO-0059,2026-05-10,Sindh Wholesale,accounts@sindh-wholesale.example,Sugar 1kg,8,175
+SO-0059,2026-05-10,Sindh Wholesale,accounts@sindh-wholesale.example,Dishwash Liquid 1L,7,495
+SO-0060,2026-05-15,Daily Needs,dailyneeds@example.com,Black Tea 950g,8,1650
+SO-0060,2026-05-15,Daily Needs,dailyneeds@example.com,Red Chilli Powder 200g,19,290
+SO-0060,2026-05-15,Daily Needs,dailyneeds@example.com,Dishwash Liquid 1L,10,495
+SO-0060,2026-05-15,Daily Needs,dailyneeds@example.com,Basmati Rice 5kg,3,2400
+SO-0061,2026-05-16,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,18,2400
+SO-0062,2026-05-17,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,3,1650
+SO-0062,2026-05-17,Sindh Wholesale,accounts@sindh-wholesale.example,Sugar 1kg,37,175
+SO-0062,2026-05-17,Sindh Wholesale,accounts@sindh-wholesale.example,Whole Wheat Flour 10kg,5,1350
+SO-0063,2026-05-23,Madina Store,orders@madina-store.example,Mineral Water 1.5L x6,8,540
+SO-0063,2026-05-23,Madina Store,orders@madina-store.example,Black Tea 950g,5,1650
+SO-0063,2026-05-23,Madina Store,orders@madina-store.example,Dishwash Liquid 1L,7,495
+SO-0063,2026-05-23,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,14,290
+SO-0064,2026-05-24,Gulshan Traders,gulshan.traders@example.com,Salted Crisps 50g x12,10,720
+SO-0064,2026-05-24,Gulshan Traders,gulshan.traders@example.com,Red Chilli Powder 200g,5,290
+SO-0064,2026-05-24,Gulshan Traders,gulshan.traders@example.com,Black Tea 950g,11,1650
+SO-0064,2026-05-24,Gulshan Traders,gulshan.traders@example.com,Basmati Rice 5kg,18,2400
+SO-0065,2026-05-27,Madina Store,orders@madina-store.example,Basmati Rice 5kg,3,2400
+SO-0066,2026-05-28,City Mart,purchasing@citymart.example,Whole Wheat Flour 10kg,13,1350
+SO-0066,2026-05-28,City Mart,purchasing@citymart.example,Laundry Detergent 2kg,10,1180
+SO-0066,2026-05-28,City Mart,purchasing@citymart.example,Toilet Soap x4,5,520
+SO-0067,2026-05-30,Madina Store,orders@madina-store.example,Basmati Rice 5kg,13,2400
+SO-0067,2026-05-30,Madina Store,orders@madina-store.example,Sugar 1kg,35,175
+SO-0067,2026-05-30,Madina Store,orders@madina-store.example,Cooking Oil 5L,2,2650
+SO-0068,2026-05-31,Madina Store,orders@madina-store.example,Sugar 1kg,17,175
+SO-0068,2026-05-31,Madina Store,orders@madina-store.example,Mineral Water 1.5L x6,13,540
+SO-0069,2026-05-31,Madina Store,orders@madina-store.example,Salted Crisps 50g x12,5,720
+SO-0069,2026-05-31,Madina Store,orders@madina-store.example,Cooking Oil 5L,9,2650
+SO-0069,2026-05-31,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,10,290
+SO-0069,2026-05-31,Madina Store,orders@madina-store.example,Whole Wheat Flour 10kg,3,1350
+SO-0070,2026-06-06,Faisal Kiryana,faisal@faisal-kiryana.example,Basmati Rice 5kg,3,2400
+SO-0070,2026-06-06,Faisal Kiryana,faisal@faisal-kiryana.example,Cooking Oil 5L,11,2650
+SO-0071,2026-06-09,Madina Store,orders@madina-store.example,Laundry Detergent 2kg,5,1180
+SO-0071,2026-06-09,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,12,290
+SO-0071,2026-06-09,Madina Store,orders@madina-store.example,Daal Chana 1kg,4,340
+SO-0072,2026-06-09,Saddar General Store,saddar.store@example.com,Mineral Water 1.5L x6,18,540
+SO-0072,2026-06-09,Saddar General Store,saddar.store@example.com,Daal Chana 1kg,5,340
+SO-0072,2026-06-09,Saddar General Store,saddar.store@example.com,Sugar 1kg,39,175
+SO-0072,2026-06-09,Saddar General Store,saddar.store@example.com,Red Chilli Powder 200g,2,290
+SO-0073,2026-06-11,Green Valley Superstore,orders@greenvalley.example,Biscuits Family Pack,17,280
+SO-0074,2026-06-15,Sindh Wholesale,accounts@sindh-wholesale.example,Salted Crisps 50g x12,7,720
+SO-0075,2026-06-15,Sindh Wholesale,accounts@sindh-wholesale.example,Toilet Soap x4,12,520
+SO-0075,2026-06-15,Sindh Wholesale,accounts@sindh-wholesale.example,Salted Crisps 50g x12,4,720
+SO-0076,2026-06-17,City Mart,purchasing@citymart.example,Red Chilli Powder 200g,8,290
+SO-0076,2026-06-17,City Mart,purchasing@citymart.example,Sugar 1kg,26,175
+SO-0076,2026-06-17,City Mart,purchasing@citymart.example,Toilet Soap x4,6,520
+SO-0077,2026-06-20,Saddar General Store,saddar.store@example.com,Whole Wheat Flour 10kg,8,1350
+SO-0077,2026-06-20,Saddar General Store,saddar.store@example.com,Salted Crisps 50g x12,4,720
+SO-0077,2026-06-20,Saddar General Store,saddar.store@example.com,Cooking Oil 5L,4,2650
+SO-0078,2026-06-22,Al Noor Traders,buying@alnoor-traders.example,Mineral Water 1.5L x6,11,540
+SO-0079,2026-06-26,Faisal Kiryana,faisal@faisal-kiryana.example,Basmati Rice 5kg,18,2400
+SO-0079,2026-06-26,Faisal Kiryana,faisal@faisal-kiryana.example,Toilet Soap x4,14,520
+SO-0079,2026-06-26,Faisal Kiryana,faisal@faisal-kiryana.example,Mineral Water 1.5L x6,18,540
+SO-0079,2026-06-26,Faisal Kiryana,faisal@faisal-kiryana.example,Laundry Detergent 2kg,6,1180
+SO-0080,2026-06-26,Saddar General Store,saddar.store@example.com,Sugar 1kg,34,175
+SO-0080,2026-06-26,Saddar General Store,saddar.store@example.com,Cooking Oil 5L,6,2650
+SO-0081,2026-06-27,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,8,1650
+SO-0082,2026-06-30,Al-Noor Traders,buying@alnoor-traders.example,Laundry Detergent 2kg,7,1180
+SO-0082,2026-06-30,Al-Noor Traders,buying@alnoor-traders.example,Daal Chana 1kg,16,340
+SO-0082,2026-06-30,Al-Noor Traders,buying@alnoor-traders.example,Sugar 1kg,5,175
+SO-0083,2026-07-04,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,18,2400
+SO-0084,2026-07-04,Faisal Kiryana,faisal@faisal-kiryana.example,Whole Wheat Flour 10kg,14,1350
+SO-0084,2026-07-04,Faisal Kiryana,faisal@faisal-kiryana.example,Daal Chana 1kg,15,340
+SO-0085,2026-07-05,Faisal Kiryana,faisal@faisal-kiryana.example,Black Tea 950g,8,1650
+SO-0085,2026-07-05,Faisal Kiryana,faisal@faisal-kiryana.example,Toilet Soap x4,5,520
+SO-0086,2026-07-08,Khyber Cash & Carry,orders@khyber-cc.example,Basmati Rice 5kg,8,2400
+SO-0086,2026-07-08,Khyber Cash & Carry,orders@khyber-cc.example,Cooking Oil 5L,7,2890
+SO-0086,2026-07-08,Khyber Cash & Carry,orders@khyber-cc.example,Black Tea 950g,4,1650
+SO-0087,2026-07-10,Madina Store,orders@madina-store.example,Black Tea 950g,1,1650
+SO-0087,2026-07-10,Madina Store,orders@madina-store.example,Basmati Rice 5kg,11,2400
+SO-0087,2026-07-10,Madina Store,orders@madina-store.example,Cooking Oil 5L,12,2890
+SO-0087,2026-07-10,Madina Store,orders@madina-store.example,Whole Wheat Flour 10kg,14,1350
+SO-0088,2026-07-14,Khyber Cash & Carry,orders@khyber-cc.example,Cooking Oil 5L,10,2890
+SO-0088,2026-07-14,Khyber Cash & Carry,orders@khyber-cc.example,Toilet Soap x4,5,520
+SO-0088,2026-07-14,Khyber Cash & Carry,orders@khyber-cc.example,Mineral Water 1.5L x6,11,540
+SO-0089,2026-07-17,Faisal Kiryana,faisal@faisal-kiryana.example,Toilet Soap x4,12,520
+SO-0089,2026-07-17,Faisal Kiryana,faisal@faisal-kiryana.example,Whole Wheat Flour 10kg,14,1350
+SO-0089,2026-07-17,Faisal Kiryana,faisal@faisal-kiryana.example,Daal Chana 1kg,6,340
+SO-0090,2026-07-19,Madina Store,orders@madina-store.example,Basmati Rice 5kg,17,2400
+SO-0091,2026-07-21,Madina Store,orders@madina-store.example,Sugar 1kg,29,175
+SO-0091,2026-07-21,Madina Store,orders@madina-store.example,Whole Wheat Flour 10kg,11,1350
+SO-0092,2026-07-23,Madina Store,orders@madina-store.example,Toilet Soap x4,14,520
+SO-0092,2026-07-23,Madina Store,orders@madina-store.example,Daal Chana 1kg,23,340
+SO-0093,2026-07-25,Saddar General Store,saddar.store@example.com,Black Tea 950g,7,1650
+SO-0093,2026-07-25,Saddar General Store,saddar.store@example.com,Sugar 1kg,15,175
+SO-0093,2026-07-25,Saddar General Store,saddar.store@example.com,Cooking Oil 5L,11,2890
+SO-0094,2026-07-30,Green Valley Superstore,orders@greenvalley.example,Sugar 1kg,38,175
+SO-0094,2026-07-30,Green Valley Superstore,orders@greenvalley.example,Laundry Detergent 2kg,4,1180
+SO-0095,2026-07-31,Daily Needs,dailyneeds@example.com,Whole Wheat Flour 10kg,8,1350
+SO-0096,2026-08-02,Faisal Kiryana,faisal@faisal-kiryana.example,Red Chilli Powder 200g,4,290
+SO-0096,2026-08-02,Faisal Kiryana,faisal@faisal-kiryana.example,Salted Crisps 50g x12,5,720
+SO-0096,2026-08-02,Faisal Kiryana,faisal@faisal-kiryana.example,Mineral Water 1.5L x6,11,540
+SO-0096,2026-08-02,Faisal Kiryana,faisal@faisal-kiryana.example,Basmati Rice 5kg,4,2400
+SO-0097,2026-08-11,Green Valley Superstore,orders@greenvalley.example,Toilet Soap x4,9,520
+SO-0097,2026-08-11,Green Valley Superstore,orders@greenvalley.example,Basmati Rice 5kg,18,2400
+SO-0097,2026-08-11,Green Valley Superstore,orders@greenvalley.example,Dishwash Liquid 1L,14,495
+SO-0097,2026-08-11,Green Valley Superstore,orders@greenvalley.example,Cooking Oil 5L,1,2890
+SO-0098,2026-08-14,Khyber Cash & Carry,orders@khyber-cc.example,Black Tea 950g,6,1650
+SO-0098,2026-08-14,Khyber Cash & Carry,orders@khyber-cc.example,Biscuits Family Pack,15,280
+SO-0098,2026-08-14,Khyber Cash & Carry,orders@khyber-cc.example,Red Chilli Powder 200g,13,290
+SO-0099,2026-08-16,Pak Bazaar,orders@pakbazaar.example,Black Tea 950g,11,1650
+SO-0099,2026-08-16,Pak Bazaar,orders@pakbazaar.example,Toilet Soap x4,13,520
+SO-0099,2026-08-16,Pak Bazaar,orders@pakbazaar.example,Laundry Detergent 2kg,10,1180
+SO-0100,2026-08-18,Madina Store,orders@madina-store.example,Basmati Rice 5kg,2,2400
+SO-0100,2026-08-18,Madina Store,orders@madina-store.example,Sugar 1kg,30,175
+SO-0101,2026-08-18,Sindh Wholesale,accounts@sindh-wholesale.example,Whole Wheat Flour 10kg,2,1350
+SO-0101,2026-08-18,Sindh Wholesale,accounts@sindh-wholesale.example,Daal Chana 1kg,7,340
+SO-0101,2026-08-18,Sindh Wholesale,accounts@sindh-wholesale.example,Dishwash Liquid 1L,14,495
+SO-0102,2026-08-19,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,16,290
+SO-0102,2026-08-19,Madina Store,orders@madina-store.example,Laundry Detergent 2kg,9,1180
+SO-0103,2026-08-21,Pak Bazaar,orders@pakbazaar.example,Mineral Water 1.5L x6,3,540
+SO-0103,2026-08-21,Pak Bazaar,orders@pakbazaar.example,Biscuits Family Pack,20,280
+SO-0103,2026-08-21,Pak Bazaar,orders@pakbazaar.example,Basmati Rice 5kg,10,2400
+SO-0104,2026-08-27,Green Valley Superstore,orders@greenvalley.example,Whole Wheat Flour 10kg,3,1350
+SO-0104,2026-08-27,Green Valley Superstore,orders@greenvalley.example,Cooking Oil 5L,11,2890
+SO-0105,2026-08-31,Sindh Wholesale,accounts@sindh-wholesale.example,Basmati Rice 5kg,20,2400
+SO-0105,2026-08-31,Sindh Wholesale,accounts@sindh-wholesale.example,Cooking Oil 5L,8,2890
+SO-0105,2026-08-31,Sindh Wholesale,accounts@sindh-wholesale.example,Laundry Detergent 2kg,4,1180
+SO-0105,2026-08-31,Sindh Wholesale,accounts@sindh-wholesale.example,Whole Wheat Flour 10kg,4,1350
+SO-0106,2026-09-05,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,19,290
+SO-0106,2026-09-05,Madina Store,orders@madina-store.example,Toilet Soap x4,12,520
+SO-0106,2026-09-05,Madina Store,orders@madina-store.example,Dishwash Liquid 1L,4,495
+SO-0106,2026-09-05,Madina Store,orders@madina-store.example,Mineral Water 1.5L x6,7,540
+SO-0107,2026-09-06,City Mart,purchasing@citymart.example,Basmati Rice 5kg,15,2400
+SO-0107,2026-09-06,City Mart,purchasing@citymart.example,Cooking Oil 5L,7,2890
+SO-0108,2026-09-06,Madina Store,orders@madina-store.example,Cooking Oil 5L,3,2890
+SO-0109,2026-09-07,Sindh Wholesale,accounts@sindh-wholesale.example,Basmati Rice 5kg,11,2400
+SO-0109,2026-09-07,Sindh Wholesale,accounts@sindh-wholesale.example,Salted Crisps 50g x12,6,720
+SO-0109,2026-09-07,Sindh Wholesale,accounts@sindh-wholesale.example,Dishwash Liquid 1L,8,495
+SO-0109,2026-09-07,Sindh Wholesale,accounts@sindh-wholesale.example,Cooking Oil 5L,2,2890
+SO-0110,2026-09-15,Gulshan Traders,gulshan.traders@example.com,Toilet Soap x4,4,520
+SO-0110,2026-09-15,Gulshan Traders,gulshan.traders@example.com,Daal Chana 1kg,13,340
+SO-0110,2026-09-15,Gulshan Traders,gulshan.traders@example.com,Black Tea 950g,2,1650
+SO-0110,2026-09-15,Gulshan Traders,gulshan.traders@example.com,Dishwash Liquid 1L,13,495
+SO-0111,2026-09-17,Sindh Wholesale,accounts@sindh-wholesale.example,Basmati Rice 5kg,17,2400
+SO-0111,2026-09-17,Sindh Wholesale,accounts@sindh-wholesale.example,Sugar 1kg,17,175
+SO-0112,2026-09-20,Madina Store,orders@madina-store.example,Sugar 1kg,32,175
+SO-0112,2026-09-20,Madina Store,orders@madina-store.example,Biscuits Family Pack,10,280
+SO-0112,2026-09-20,Madina Store,orders@madina-store.example,Red Chilli Powder 200g,8,290
+SO-0112,2026-09-20,Madina Store,orders@madina-store.example,Black Tea 950g,6,1650
+SO-0113,2026-09-24,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,1,1650
+SO-0113,2026-09-24,Al-Noor Traders,buying@alnoor-traders.example,Sugar 1kg,17,175
+SO-0113,2026-09-24,Al-Noor Traders,buying@alnoor-traders.example,Dishwash Liquid 1L,12,495
+SO-0114,2026-09-27,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,13,2400
+SO-0115,2026-09-28,Saddar General Store,saddar.store@example.com,Whole Wheat Flour 10kg,2,1350
+SO-0115,2026-09-28,Saddar General Store,saddar.store@example.com,Cooking Oil 5L,6,2890
+SO-0115,2026-09-28,Saddar General Store,saddar.store@example.com,Dishwash Liquid 1L,11,495
+SO-0115,2026-09-28,Saddar General Store,saddar.store@example.com,Red Chilli Powder 200g,18,290
+SO-0116,2026-09-30,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,5,2400
+SO-0117,2026-10-03,Saddar General Store,saddar.store@example.com,Dishwash Liquid 1L,15,495
+SO-0118,2026-10-03,Sindh Wholesale,accounts@sindh-wholesale.example,Daal Chana 1kg,19,340
+SO-0118,2026-10-03,Sindh Wholesale,accounts@sindh-wholesale.example,Toilet Soap x4,14,520
+SO-0118,2026-10-03,Sindh Wholesale,accounts@sindh-wholesale.example,Sugar 1kg,24,175
+SO-0118,2026-10-03,Sindh Wholesale,accounts@sindh-wholesale.example,Salted Crisps 50g x12,1,720
+SO-0119,2026-10-05,Al-Noor Traders,buying@alnoor-traders.example,Biscuits Family Pack,19,280
+SO-0120,2026-10-05,Faisal Kiryana,faisal@faisal-kiryana.example,Basmati Rice 5kg,12,2400
+SO-0120,2026-10-05,Faisal Kiryana,faisal@faisal-kiryana.example,Red Chilli Powder 200g,3,290
+SO-0120,2026-10-05,Faisal Kiryana,faisal@faisal-kiryana.example,Laundry Detergent 2kg,10,1180
+SO-0121,2026-10-05,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,9,1650
+SO-0121,2026-10-05,Sindh Wholesale,accounts@sindh-wholesale.example,Biscuits Family Pack,11,280
+SO-0121,2026-10-05,Sindh Wholesale,accounts@sindh-wholesale.example,Salted Crisps 50g x12,4,720
+SO-0122,2026-10-09,Khyber Cash & Carry,orders@khyber-cc.example,Whole Wheat Flour 10kg,8,1350
+SO-0123,2026-10-12,Multan Mart,hello@multan-mart.example,Cooking Oil 5L,7,2890
+SO-0123,2026-10-12,Multan Mart,hello@multan-mart.example,Mineral Water 1.5L x6,9,540
+SO-0123,2026-10-12,Multan Mart,hello@multan-mart.example,Salted Crisps 50g x12,10,720
+SO-0124,2026-10-12,Sindh Wholesale,accounts@sindh-wholesale.example,Daal Chana 1kg,17,340
+SO-0124,2026-10-12,Sindh Wholesale,accounts@sindh-wholesale.example,Laundry Detergent 2kg,4,1180
+SO-0124,2026-10-12,Sindh Wholesale,accounts@sindh-wholesale.example,Black Tea 950g,6,1650
+SO-0125,2026-10-14,Daily Needs,dailyneeds@example.com,Basmati Rice 5kg,7,2400
+SO-0125,2026-10-14,Daily Needs,dailyneeds@example.com,Toilet Soap x4,5,520
+SO-0125,2026-10-14,Daily Needs,dailyneeds@example.com,Laundry Detergent 2kg,9,1180
+SO-0125,2026-10-14,Daily Needs,dailyneeds@example.com,Cooking Oil 5L,10,2890
+SO-0126,2026-10-14,Pak Bazaar,orders@pakbazaar.example,Whole Wheat Flour 10kg,8,1350
+SO-0126,2026-10-14,Pak Bazaar,orders@pakbazaar.example,Red Chilli Powder 200g,17,290
+SO-0127,2026-10-21,Khyber Cash & Carry,orders@khyber-cc.example,Basmati Rice 5kg,16,2400
+SO-0127,2026-10-21,Khyber Cash & Carry,orders@khyber-cc.example,Cooking Oil 5L,12,2890
+SO-0127,2026-10-21,Khyber Cash & Carry,orders@khyber-cc.example,Mineral Water 1.5L x6,4,540
+SO-0127,2026-10-21,Khyber Cash & Carry,orders@khyber-cc.example,Whole Wheat Flour 10kg,7,1350
+SO-0128,2026-10-23,Al-Noor Traders,buying@alnoor-traders.example,Basmati Rice 5kg,13,2400
+SO-0128,2026-10-23,Al-Noor Traders,buying@alnoor-traders.example,Black Tea 950g,11,1650
+SO-0128,2026-10-23,Al-Noor Traders,buying@alnoor-traders.example,Biscuits Family Pack,12,280
+SO-0128,2026-10-23,Al-Noor Traders,buying@alnoor-traders.example,Red Chilli Powder 200g,11,290
+SO-0129,2026-10-28,Green Valley Superstore,orders@greenvalley.example,Red Chilli Powder 200g,6,290
+SO-0129,2026-10-28,Green Valley Superstore,orders@greenvalley.example,Mineral Water 1.5L x6,12,540
+SO-0129,2026-10-28,Green Valley Superstore,orders@greenvalley.example,Sugar 1kg,23,175
+SO-0130,2026-11-01,Faisal Kiryana,faisal@faisal-kiryana.example,Laundry Detergent 2kg,4,1180
+SO-0131,2026-11-08,Gulshan Traders,gulshan.traders@example.com,Cooking Oil 5L,7,2890
+SO-0132,2026-11-09,Faisal Kiryana,faisal@faisal-kiryana.example,Cooking Oil 5L,9,2890
+SO-0132,2026-11-09,Faisal Kiryana,faisal@faisal-kiryana.example,Salted Crisps 50g x12,10,720
+SO-0133,2026-11-10,Gulshan Traders,gulshan.traders@example.com,Cooking Oil 5L,3,2890
+SO-0133,2026-11-10,Gulshan Traders,gulshan.traders@example.com,Mineral Water 1.5L x6,14,540
+SO-0133,2026-11-10,Gulshan Traders,gulshan.traders@example.com,Basmati Rice 5kg,17,2400
+SO-0134,2026-11-15,Madina Store,orders@madina-store.example,Laundry Detergent 2kg,5,1180
+SO-0134,2026-11-15,Madina Store,orders@madina-store.example,Mineral Water 1.5L x6,15,540
+SO-0134,2026-11-15,Madina Store,orders@madina-store.example,Biscuits Family Pack,17,280
+SO-0134,2026-11-15,Madina Store,orders@madina-store.example,Dishwash Liquid 1L,5,495
+SO-0135,2026-11-19,Gulshan Traders,gulshan.traders@example.com,Whole Wheat Flour 10kg,6,1350
+SO-0136,2026-11-19,Khyber Cash & Carry,orders@khyber-cc.example,Whole Wheat Flour 10kg,4,1350
+SO-0136,2026-11-19,Khyber Cash & Carry,orders@khyber-cc.example,Toilet Soap x4,11,520
+SO-0137,2026-11-22,Faisal Kiryana,faisal@faisal-kiryana.example,Sugar 1kg,7,175
+SO-0138,2026-11-25,Green Valley Superstore,orders@greenvalley.example,Red Chilli Powder 200g,6,290
+SO-0138,2026-11-25,Green Valley Superstore,orders@greenvalley.example,Sugar 1kg,28,175
+SO-0138,2026-11-25,Green Valley Superstore,orders@greenvalley.example,Daal Chana 1kg,3,340
+SO-0138,2026-11-25,Green Valley Superstore,orders@greenvalley.example,Mineral Water 1.5L x6,2,540
+SO-0139,2026-11-28,Al-Noor Traders,buying@alnoor-traders.example,Mineral Water 1.5L x6,2,540
+SO-0139,2026-11-28,Al-Noor Traders,buying@alnoor-traders.example,Sugar 1kg,13,175
+SO-0140,2026-11-30,City Mart,purchasing@citymart.example,Sugar 1kg,25,175
+SO-0140,2026-11-30,City Mart,purchasing@citymart.example,Mineral Water 1.5L x6,9,540
+SO-0140,2026-11-30,City Mart,purchasing@citymart.example,Red Chilli Powder 200g,12,290
+SO-0141,2026-11-30,Gulshan Traders,gulshan.traders@example.com,Biscuits Family Pack,5,280
