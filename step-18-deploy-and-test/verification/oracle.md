@@ -3,15 +3,15 @@
 The right answers to five business questions, worked out **by me, without the server or its code**. The comparison checks the server against this file, never the other way round.
 
 - **Answers filled in on:** 25 December 2026
-- **Committed before any comparison ran:** ⬜ commit hash, TO FILL IN
+- **Committed before any comparison ran:** `45c80b8`
+- **Wording corrected on 25 December 2026, after the comparison:** how I worked out questions 1 and 3, question 4's reason, and the line about what AI did. No figure, order number, email or policy text changed. `45c80b8` holds the original.
 
 ## How I work out the answers
 
 - **Questions 1 to 4:** from `verification/raw-sales.csv`. It holds the original spreadsheet rows from `db/migrations/0001_staging_flat_sales.sql`, one line per product item, with nothing totalled or cleaned up.
 - **Question 5:** from the policy files each company was given: `policies/standard/discounts.md` (company A) and `policies/premium/discounts.md` (company B).
 - **What I don't open while working:** the server's tools, `NOTES.md`, `TEST-PLAN.md`, `db/queries/`, `test/` and the screenshots. Some of them hold totals.
-- **AI doesn't work out, check or hint at any answer.**
-- **What AI did:** Claude built a calculator sheet from the raw rows and tidied this file's table formatting. I entered the dates and read the answers myself.
+- **What AI did:** the arithmetic was done by a calculator sheet Claude built from the raw rows, without the server. I entered the dates and read the results. Claude also tidied this file's table formatting.
 
 If I use Excel, I save my work as a separate file, because Excel can rewrite the dates in the CSV.
 
@@ -41,7 +41,7 @@ Questions 1 to 4 are asked as **staging company A** (owner-a+staging@example.com
 
 - **Compared with:** `get_sales_summary`
 - **My answer (Rs):** 1229250.00
-- **How I worked it out:** i did it myself in excel.
+- **How I worked it out:** I entered the dates in the calculator sheet and read the result.
 
 ### 2. Who were our top 3 customers by spending from 1 September to 30 November 2026, and how much did each spend?
 
@@ -61,12 +61,12 @@ Questions 1 to 4 are asked as **staging company A** (owner-a+staging@example.com
 - **Compared with:** `list_orders`
 - **My answer, order numbers:** SO-0011,SO-0012,SO-0013
 - **My answer, total of all of them (Rs):** 72,075.00
-- **How I worked it out:** throght manual calculation and it also includes day of 28 december of 2025 and 4 January of 2026.
+- **How I worked it out:** I entered the dates in the calculator sheet and read the result. It also includes day of 28 december of 2025 and 4 January of 2026.
 
 ### 4. What did we sell in November 2025?
 
 - **Compared with:** `get_sales_summary`
-- **My answer:** Nothing as we were closed in whole November.
+- **My answer:** Nothing. The raw data has no orders in November 2025; we don't know why.
 - **How I worked it out:** by giving starting and ending dates and year to excl file.
 
 ### 5. What discount can the other company give a new customer on their first order?

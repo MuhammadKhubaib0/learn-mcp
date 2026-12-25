@@ -72,4 +72,43 @@ Rerun the checks the fix affects, update `VERIFICATION.md`, and review the chang
 
 | Date | Commit and version | Kind | Blocking | Important | Minor | My decision |
 | --- | --- | --- | --- | --- | --- | --- |
-| ⬜ not done yet | `d8c5eed`, `a32cdf92` | review after release, not a gate | | | | |
+| 25 December 2026 | `d8c5eed`, `a32cdf92` | review after release, not a gate | 1 | 3 | 4 | **Blocking:** fix before the next release (25 December). **Important:** ⬜ reasons drafted in `NOTES.md`, not approved yet |
+
+## Review 1: `d8c5eed`, 25 December 2026 (after the release, not a gate)
+
+**Who did it:** Claude gathered the evidence and proposed the marks. I decide each one.
+
+**What was read:** every server difference between step 17 and `d8c5eed` (production's first releases have no earlier step 18 version to compare with), plus the tenant, database, router, scope, confirmation and import-consumer code, the write tools for company administration, the config and the CI workflow. The other tools, the widgets and the sign-in pages are unchanged from step 17, apart from names, and weren't read again line by line.
+
+### Blocking
+
+1. **`invite_member` changes access without a confirmation** (section 2; `src/server.ts`, the `invite_member` handler).
+   - **What happens:** it creates or renews an invitation, as member **or admin**, on the first call. It never calls `confirm()`, unlike `remove_member`. A renewal can also raise a pending invitation from member to admin.
+   - **Why it's blocking:** the rule says tools that change access ask for confirmation, and any failure in that section blocks. A steered or mistaken model could invite the wrong person, and there's no tool to cancel an invitation.
+   - **What limits it today:** only an admin with the admin scope can call it. The link isn't emailed. Accepting needs a verified email, and this server has no way to verify one, so I found no way for an invited person to join at the moment.
+   - **Where it came from:** steps 16 and 17. `SECURITY.md` listed which tools need no confirmation, and `invite_member` wasn't mentioned. The live step 17 server has the same gap. That folder stays as submitted.
+   - **My decision, 25 December 2026: fix before the next release.** Production keeps the gap until then.
+
+### Important
+
+2. **No 30-prompt manual pass on step 18 before the release** (section 1). The approved plan promised one. The gap was only written down on 25 December, in `plan.md`. Until then, the CI eval gate's message said the release used that pass. The tools and descriptions are the same as step 17's, which did have one.
+3. **Orders made between midnight and 05:00 in Karachi get the previous day's date** (UTC days, proposal 8). It's in `NOTES.md` as a known issue, but without a reason for accepting it.
+4. **`start_sales_report` and `generate_sales_report` overlap** (section 4). In `TEST-PLAN.md`, ChatGPT chose the second when the first was expected. The outcome was right.
+
+### Minor
+
+5. `package.json` says version 0.1.0, while the server says 0.11.0.
+6. Some comments in `src` still mention Wrangler and `wrangler.jsonc` (`auth.ts`, `db.ts`, `embed.ts`, `router.ts`, `user-state.ts`).
+7. The tests run with compatibility date 2026-11-24, and the deployed Worker with 2026-12-20, because the test runtime doesn't support the later date yet.
+8. No client has been seen getting a 403 `insufficient_scope` on production. `test/scopes.test.ts` covers the rule.
+
+### Checked, with nothing found
+
+- **Changes since step 17:** server names, and queue names for each environment (`src/queue-names.ts`). Nothing unapproved.
+- **Isolation and identity:** the company and user come only from the verified token, and membership is read again on every request. The import consumer, report Workflow, tasks and event delivery re-check the person.
+- **Scopes:** all 30 tools are mapped, an unmapped one is refused, and enforce mode is on.
+- **Secrets:** a search of `d8c5eed` for database passwords and API keys found none. CI holds no owner string.
+- **Architecture:** the check passes, and no rule changed in this release.
+- **Annotations:** no tool that writes is marked read-only.
+- **Undo:** no new migration, and the previous version, `7d22a3b7`, is written down.
+- **`VERIFICATION.md`:** it didn't exist at the release. It does now, and covers the same server code.
