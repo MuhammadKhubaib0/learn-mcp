@@ -19,18 +19,25 @@ type WidgetName = keyof typeof WIDGET_HTML;
 // One ui:// URI per screen. Tools link to these; the path is ours to choose.
 export const WIDGET_URIS = {
   hello: "ui://stockroom/hello.html",
+  "kpi-card": "ui://stockroom/kpi-card.html",
   "orders-table": "ui://stockroom/orders-table.html",
   "sales-chart": "ui://stockroom/sales-chart.html",
   "order-form": "ui://stockroom/order-form.html",
   "task-status": "ui://stockroom/task-status.html",
 } as const satisfies Record<WidgetName, string>;
 
+// Each description says what the screen shows, when to pick it, and which screen
+// to pick instead, so the model can tell the five library widgets apart.
 const DESCRIPTIONS: Record<WidgetName, { title: string; description: string }> = {
-  hello: { title: "Who am I (screen)", description: "Shows the signed-in user, their company, role and tier. Opened by whoami." },
-  "orders-table": { title: "Orders table (screen)", description: "One page of the company's individual orders as a table (order, date, customer, city, lines, units, total), with Next and Previous buttons that ask list_orders for the next page. Opened by list_orders." },
-  "sales-chart": { title: "Sales chart (screen)", description: "A period's revenue, orders and average order, and a bar chart of revenue by month, product or customer, with a table view. Display only. Opened by get_sales_summary." },
-  "order-form": { title: "New order form (screen)", description: "A new-order form: pick a customer, add products and quantities, see list prices and an estimated total, then press Create order, which calls create_order. Opened by open_order_form." },
-  "task-status": { title: "Sales report status (screen)", description: "Where a sales report stands (being built, waiting for its size to be confirmed or for approval, published, or ended with a reason), then the finished report: revenue, orders, revenue by month and the top products and customers. Display only. Opened by get_report_status and generate_sales_report." },
+  hello: { title: "Who am I (screen)", description: "Shows the signed-in user, their company, role and tier. Not a dashboard widget. Opened by whoami." },
+  // TODO(Khubaib): write the KPI card's description before the first deploy. It is
+  // sent to the model as it stands. Say what it shows, when to pick it, and when
+  // to pick the chart or the table instead.
+  "kpi-card": { title: "KPI card (screen)", description: "TODO: describe the KPI card" },
+  "orders-table": { title: "Orders table (screen)", description: "TABLE. One page of the company's individual orders (order, date, customer, city, lines, units, total), with Next and Previous buttons that ask list_orders for the next page. Pick it when the user wants to see the orders themselves; for totals or trends pick the sales chart. Opened by list_orders." },
+  "sales-chart": { title: "Sales chart (screen)", description: "CHART. A period's revenue, orders and average order, and a bar chart of revenue by month, product or customer, with a table view. Pick it to compare months, products or customers; for the individual orders pick the orders table. Display only. Opened by get_sales_summary." },
+  "order-form": { title: "New order form (screen)", description: "FORM. Pick a customer, add products and quantities, see list prices and an estimated total, then press Create order, which calls create_order. Pick it when the user wants to enter a new order and choose the items themselves; it shows no sales figures. Opened by open_order_form." },
+  "task-status": { title: "Sales report status (screen)", description: "REPORT. Where a sales report stands (being built, waiting for its size to be confirmed or for approval, published, or ended with a reason), then the finished report: revenue, orders, revenue by month and the top products and customers. Pick it for a report run that was started; for a quick look at sales pick the sales chart. Display only. Opened by get_report_status and generate_sales_report." },
 };
 
 export function registerWidgets(server: McpServer): void {

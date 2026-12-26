@@ -116,6 +116,26 @@ export const FORM: OrderFormData = {
   more: { customers: 0, products: 0 },
 };
 
+// ---- KpiCard (answer_business_question, view_draft, get_import_status) ----
+
+function sample(structuredContent: Record<string, unknown>): ToolResult {
+  return { content: [{ type: "text", text: "Sample result." }], structuredContent };
+}
+const ANSWER = { period: { from: "2026-09-01", to: null }, data_range: RANGE, truncated: false };
+
+// ---- TaskStatus (get_report_status) ----
+
+const REPORT = {
+  report_id: "sample-report", from_month: "2026-01", to_month: "2026-12", status: "published", reason: null,
+  report: {
+    orders: 45,
+    total_cents: 61_284_500,
+    by_month: MONTHS.map((m) => ({ month: m.month, orders: m.orders, total_cents: m.revenue_cents })),
+    top_products: PRODUCTS.map((p) => ({ product_id: String(p.product_id), name: String(p.product), quantity: Number(p.units_sold), total_cents: Number(p.revenue_cents) })),
+    top_customers: CUSTOMERS.map((c) => ({ customer_id: c.customer_id, name: c.customer, orders: c.orders, total_cents: c.revenue_cents })),
+  },
+};
+
 /** How the preview's pretend create_order answers, chosen by the fixture. */
 export type CreateMode = "ok" | "not-found" | "error" | "timeout-then-ok";
 
@@ -138,6 +158,16 @@ export const FIXTURES_MORE: Record<string, { widget: string; label: string; resu
     result: salesResult(summary({ group_by: "month", title: "Revenue and orders per month", rows: [], data_range: { first_order_date: null, last_order_date: null, orders: 0 } }), "Your company has no sales data yet."),
   },
   "sales-error": { widget: "sales-chart", label: "Sales: the tool failed", result: { isError: true, content: [{ type: "text", text: "The sales database can't be reached just now, so nothing was run. Try again in a minute." }] } },
+
+  "kpi-average": { widget: "kpi-card", label: "KPI card: average order", result: sample({ ...ANSWER, question: "average_order_value", title: "Number of orders, revenue and average order value", rows: [{ orders: 9, revenue_cents: 12_246_500, revenue_rupees: 122_465, average_order_cents: 1_360_722, average_order_rupees: 13_607.22 }], row_count: 1 }) },
+  "kpi-inactive": { widget: "kpi-card", label: "KPI card: inactive customers, list cut (hostile customer name)", result: sample({ ...ANSWER, question: "inactive_customers", title: "Customers with no orders in the period", truncated: true, rows: CUSTOMERS.slice(0, 3).map((c, i) => ({ customer_id: c.customer_id, customer: c.customer, city: c.city, last_order_date: i === 0 ? null : `2026-08-1${i}` })), row_count: 3 }) },
+  "kpi-draft": { widget: "kpi-card", label: "KPI card: draft order (hostile product name)", result: sample({ draft: { draft_id: "d1", customer_id: "C003", customer: "Madina Store", city: "Lahore", lines: [{ product_id: "P003", product: HOSTILE_NAME, quantity: 5, unit_price_rupees: 600, line_total_rupees: 3000 }, { product_id: "P099", product: null, quantity: 1, unit_price_rupees: null, line_total_rupees: null }], estimated_total_rupees: 3000 } }) },
+  "kpi-no-draft": { widget: "kpi-card", label: "KPI card: no draft order", result: sample({ draft: null }) },
+  "kpi-import": { widget: "kpi-card", label: "KPI card: import with failed rows", result: sample({ import_id: "i1", status: "running", total_rows: 40, done: 30, failed: 2, pending: 8, refused_reason: null, failed_rows: [{ row: 4, reason: "No customer C999 in your company." }, { row: 9, reason: HOSTILE_NAME }], more_failed_rows: 0 }) },
+
+  "report-published": { widget: "task-status", label: "Report: published (hostile names)", result: sample(REPORT) },
+  "report-approval": { widget: "task-status", label: "Report: waiting for approval", result: sample({ ...REPORT, status: "awaiting_approval" }) },
+  "report-refused": { widget: "task-status", label: "Report: refused, with a reason", result: sample({ ...REPORT, status: "refused", reason: "The person who approved this report is no longer an admin of the company, so it was not published.", report: null }) },
 
   "form-create-ok": { widget: "order-form", label: "Order form: create succeeds (hostile names)", result: { content: [{ type: "text", text: "Order form opened." }], structuredContent: FORM as unknown as Record<string, unknown> }, createMode: "ok" },
   "form-create-not-found": { widget: "order-form", label: "Order form: create says customer not found", result: { content: [{ type: "text", text: "Order form opened." }], structuredContent: FORM as unknown as Record<string, unknown> }, createMode: "not-found" },

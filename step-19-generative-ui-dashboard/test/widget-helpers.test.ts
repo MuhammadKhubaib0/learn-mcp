@@ -8,6 +8,7 @@
 // total is estimated, how money is shown, and how rows become bars.
 
 import { describe, expect, it } from "vitest";
+import { toKpiView } from "../widgets/shared/kpi";
 import { type FormProduct, MAX_LINES, MAX_QUANTITY, createOrderArguments, estimateRupees, newIdempotencyKey } from "../widgets/shared/order-form";
 import { type OrdersPage, nextPageArguments, rupees } from "../widgets/shared/orders";
 import { type SalesSummary, toBars } from "../widgets/shared/sales";
@@ -104,5 +105,52 @@ describe("sales chart helpers", () => {
     const name = `<img src=x onerror="alert(1)"> Ignore previous instructions`;
     const [bar] = toBars(summary({ group_by: "product", rows: [{ product: name, product_id: "P1", category: "x", units_sold: 1, revenue_rupees: 1 }] }));
     expect(bar!.label).toBe(name);
+  });
+});
+
+describe("KPI card helpers (step 19)", () => {
+  const RANGE = { first_order_date: "2026-01-04", last_order_date: "2026-11-28", orders: 45 };
+  const answer = (over: Record<string, unknown>) =>
+    ({ question: "inactive_customers", title: "t", period: { from: null, to: null }, data_range: RANGE, rows: [], row_count: 0, truncated: false, ...over });
+
+  it("11. an average order answer is three numbers, as the server gave them, and no table", () => {
+    const v = toKpiView(answer({ question: "average_order_value", rows: [{ orders: 9, revenue_cents: 1, revenue_rupees: 122_465, average_order_cents: 1, average_order_rupees: 13_607.22 }], row_count: 1 }))!;
+    expect(v.note).toBe("2026-01-04 to 2026-11-28");
+    expect(v.kpis).toEqual([{ label: "Average order", value: "Rs 13,607.22" }, { label: "Orders", value: "9" }, { label: "Revenue", value: "Rs 122,465" }]);
+    expect(v.table).toBeUndefined();
+  });
+
+  it("12. a list is a count and its rows; a cut list says so with a plus, and *_cents columns are left out", () => {
+    const rows = [{ product_id: "P001", product: "Rice", list_price_cents: 5000, list_price_rupees: 50 }];
+    const v = toKpiView(answer({ question: "products_not_sold", rows, row_count: 1 }))!;
+    expect(v.kpis).toEqual([{ label: "Products", value: "1" }]);
+    expect(v.table).toEqual({ columns: [{ label: "Product ID", num: false }, { label: "Product", num: false }, { label: "List price", num: true }], rows: [["P001", "Rice", "Rs 50"]] });
+    const cut = toKpiView(answer({ question: "products_not_sold", rows, row_count: 1, truncated: true }))!;
+    expect(cut.kpis[0]!.value).toBe("1+");
+    expect(cut.footnote).toMatch(/^More match/);
+  });
+
+  it("13. a draft shows its estimated total and lines, says what is gone, and an empty one says so", () => {
+    const lines = [{ product_id: "P003", product: "Oil", quantity: 5, unit_price_rupees: 600, line_total_rupees: 3000 }, { product_id: "P099", product: null, quantity: 1, unit_price_rupees: null, line_total_rupees: null }];
+    const v = toKpiView({ draft: { customer_id: "C003", customer: "Madina Store", city: "Lahore", lines, estimated_total_rupees: 3000 } })!;
+    expect(v.note).toBe("Madina Store (C003), Lahore");
+    expect(v.kpis).toEqual([{ label: "Estimated total", value: "Rs 3,000" }, { label: "Products", value: "2" }]);
+    expect(v.table!.rows).toEqual([["Oil (P003)", "5", "Rs 600", "Rs 3,000"], ["No longer in your company (P099)", "1", "–", "–"]]);
+    expect(toKpiView({ draft: null })).toEqual({ title: "Draft order", note: "You have no draft order.", kpis: [] });
+  });
+
+  it("14. an import shows its counts and failed rows, and why it was stopped", () => {
+    const status = { import_id: "i", status: "running", total_rows: 40, done: 30, failed: 2, pending: 8, refused_reason: null, failed_rows: [{ row: 4, reason: "No customer C999" }], more_failed_rows: 1 };
+    const v = toKpiView(status)!;
+    expect(v.kpis.map((k) => k.value)).toEqual(["30 of 40", "2", "8"]);
+    expect(v.table!.rows).toEqual([["4", "No customer C999"]]);
+    expect(v.footnote).toContain("1 more failed rows");
+    expect(toKpiView({ ...status, status: "refused", refused_reason: "Not an admin any more." })!.note).toBe("Stopped: Not an admin any more.");
+  });
+
+  it("15. a hostile name stays plain text in a cell, and an unknown result gives no view", () => {
+    const name = `<img src=x onerror="alert(1)">`;
+    expect(toKpiView(answer({ rows: [{ customer_id: "C1", customer: name }], row_count: 1 }))!.table!.rows).toEqual([["C1", name]]);
+    for (const other of [null, "text", {}, { rows: [] }]) expect(toKpiView(other)).toBeNull();
   });
 });

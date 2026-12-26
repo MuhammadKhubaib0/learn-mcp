@@ -66,6 +66,9 @@ const SCREENS: Record<string, string> = {
   generate_sales_report: WIDGET_URIS["task-status"],
 };
 
+// Step 19, prompt 3: the KPI card is built and served, but no tool opens it until prompt 4.
+const NOT_LINKED_YET: string[] = [WIDGET_URIS["kpi-card"]];
+
 // A description is a prompt for the model: long enough to say when to use the
 // tool and when not to, short enough that 30 of them stay cheap in context.
 const MIN_DESCRIPTION = 150;
@@ -121,10 +124,11 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("6. each screen is opened by exactly the tools that should open it, and every screen is used", () => {
+  it("6. each screen is opened by exactly the tools that should open it, and every linked screen is used", () => {
     const linked = Object.fromEntries(tools().filter(([, t]) => t._meta?.ui?.resourceUri).map(([n, t]) => [n, t._meta!.ui!.resourceUri]));
     expect(linked).toEqual(SCREENS);
-    expect(new Set(Object.values(linked))).toEqual(new Set(Object.values(WIDGET_URIS)));
+    expect(new Set([...Object.values(linked), ...NOT_LINKED_YET])).toEqual(new Set(Object.values(WIDGET_URIS)));
+    for (const uri of NOT_LINKED_YET) expect(Object.values(linked)).not.toContain(uri);
   });
 
   it("7. every registered tool's handler is a withTenant wrapper for that same tool (ARCHITECTURE.md rule 6)", () => {

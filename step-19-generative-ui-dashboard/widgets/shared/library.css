@@ -1,22 +1,30 @@
-/* The sales chart. One series, one blue (a light and a dark step, each checked
-   against its own surface); "everything else" is neutral grey. Text stays in
-   the host's text colours, never the bar colour. */
+/* The shared parts' look (library.tsx). One blue for bars and the active step
+   (a light and a dark step, each checked against its own surface); "everything
+   else" is neutral grey. Text stays in the host's text colours. */
 :root {
-  --sr-bar: #257de0;
+  --sr-accent: #257de0;
   --sr-bar-rest: #8a8a8a;
-  --sr-track: transparent;
 }
 :root[data-theme="dark"] {
-  --sr-bar: #338ced;
+  --sr-accent: #338ced;
   --sr-bar-rest: #6b6b6b;
 }
 .title {
   font-size: 1.05em;
   margin: 0;
 }
-.period {
+.note {
   margin: 2px 0 10px;
 }
+.small {
+  font-size: 0.9em;
+  margin: 0 0 8px;
+}
+.actions {
+  margin: 8px 0 0;
+  text-align: right;
+}
+/* KPI cards */
 .tiles {
   display: flex;
   flex-wrap: wrap;
@@ -33,6 +41,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* Bar chart */
 .bars {
   list-style: none;
   margin: 0;
@@ -46,7 +55,7 @@
   padding: 3px 4px;
   border-radius: 4px;
 }
-.bar:hover,
+.bars:not(.compact) .bar:hover,
 .bar:focus-visible {
   background: var(--color-background-secondary, var(--sr-surface));
   outline: none;
@@ -67,7 +76,7 @@
 .fill {
   display: block;
   height: 100%;
-  background: var(--sr-bar);
+  background: var(--sr-accent);
   border-radius: 0 4px 4px 0;
 }
 .rest .fill {
@@ -83,9 +92,15 @@
   min-height: 1.45em;
   margin: 8px 0 0;
 }
-.actions {
-  margin: 8px 0 0;
-  text-align: right;
+.compact {
+  margin: 0 0 12px;
+}
+.compact .bar {
+  grid-template-columns: 5.5em 1fr auto;
+  padding: 2px 0;
+}
+.compact .track {
+  height: 10px;
 }
 /* Windows high contrast: bars keep a visible edge. */
 @media (forced-colors: active) {
@@ -95,4 +110,33 @@
   .rest .fill {
     background: GrayText;
   }
+}
+/* Form fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.field > span {
+  font-weight: 600;
+}
+select,
+input {
+  font: inherit;
+  color: inherit;
+  background: var(--color-background-primary, transparent);
+  border: 1px solid var(--color-border-primary, var(--sr-border));
+  border-radius: 6px;
+  padding: 5px 8px;
+  max-width: 100%;
+}
+input[type="number"] {
+  width: 7em;
+  text-align: right;
+}
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--color-border-focus, var(--sr-focus));
+  outline-offset: 1px;
 }

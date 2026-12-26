@@ -9,11 +9,8 @@
 // the user asks again ("how is the report going?") and the new result redraws it.
 //
 // Untrusted text: product and customer names and reasons are React text.
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { useToolResult } from "../shared/useToolResult";
+import { BarChart, Heading, KpiCards, Screen, mount } from "../shared/library";
 import { rupees } from "../shared/orders";
-import "../shared/base.css";
 import "./task-status.css";
 
 interface Report {
@@ -58,13 +55,6 @@ const cents = (c: number) => rupees(c / 100);
 const monthsBetween = (from: string, to: string) =>
   (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1;
 
-function TaskStatus() {
-  const { state } = useToolResult<ReportState>("StockroomTaskStatus");
-  if (state.status === "connecting" || state.status === "waiting") return <p className="muted">Loading the report…</p>;
-  if (state.status === "error") return <p className="error" role="alert">{state.message}</p>;
-  return <ReportView r={state.data} />;
-}
-
 function ReportView({ r }: { r: ReportState }) {
   const period = r.from_month && r.to_month ? (r.from_month === r.to_month ? r.from_month : `${r.from_month} to ${r.to_month}`) : String(r.year ?? "");
   const ended = ["refused", "expired", "failed", "cancelled"].includes(r.status);
@@ -75,11 +65,7 @@ function ReportView({ r }: { r: ReportState }) {
   const doneUpTo = r.status === "published" ? steps.length : nowIndex;
   return (
     <section aria-label={`Sales report ${period}`}>
-      <h1 className="title">Sales report {period}</h1>
-      <p className="muted sub" role="status">
-        {HEADLINES[r.status] ?? r.status}
-        {ended && r.reason ? `: ${r.reason}` : ""}
-      </p>
+      <Heading live title={`Sales report ${period}`} note={`${HEADLINES[r.status] ?? r.status}${ended && r.reason ? `: ${r.reason}` : ""}`} />
       {!ended && (
         <ol className="steps" aria-label="Progress">
           {steps.map((s, i) => (
@@ -96,30 +82,14 @@ function ReportView({ r }: { r: ReportState }) {
 }
 
 function Totals({ report }: { report: Report }) {
-  const max = Math.max(...report.by_month.map((m) => m.total_cents), 1);
   return (
     <>
-      <dl className="tiles">
-        <div>
-          <dt>Revenue</dt>
-          <dd>{cents(report.total_cents)}</dd>
-        </div>
-        <div>
-          <dt>Orders</dt>
-          <dd>{report.orders.toLocaleString("en-US")}</dd>
-        </div>
-      </dl>
-      <ul className="months" aria-label="Revenue by month">
-        {report.by_month.map((m) => (
-          <li key={m.month} aria-label={`${m.month}: ${cents(m.total_cents)}, ${m.orders} orders`}>
-            <span>{m.month}</span>
-            <span className="track">
-              <span className="fill" style={{ width: `${(m.total_cents / max) * 100}%` }} />
-            </span>
-            <span>{cents(m.total_cents)}</span>
-          </li>
-        ))}
-      </ul>
+      <KpiCards items={[{ label: "Revenue", value: cents(report.total_cents) }, { label: "Orders", value: report.orders.toLocaleString("en-US") }]} />
+      <BarChart
+        compact
+        label="Revenue by month"
+        bars={report.by_month.map((m) => ({ key: m.month, label: m.month, sub: "", detail: `${m.orders} orders`, rupees: m.total_cents / 100, rest: false }))}
+      />
       <div className="tops">
         <div>
           <h2>Top products</h2>
@@ -134,8 +104,8 @@ function Totals({ report }: { report: Report }) {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <TaskStatus />
-  </StrictMode>,
+mount(
+  <Screen<ReportState> name="StockroomTaskStatus" loading="Loading the report…">
+    {(r) => <ReportView r={r} />}
+  </Screen>,
 );

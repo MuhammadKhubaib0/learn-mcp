@@ -19,6 +19,8 @@ const SCREENS: Array<[tool: string, uri: string]> = [
   ["get_sales_summary", SALES_CHART],
   ["open_order_form", ORDER_FORM],
 ];
+// Every screen the server serves, by URI: the KPI card (step 19) has no tool until prompt 4.
+const SERVED = [...SCREENS.map(([, uri]) => uri), "ui://stockroom/task-status.html", "ui://stockroom/kpi-card.html"];
 const MCP_APP_MIME = "text/html;profile=mcp-app";
 // Anything loaded from another origin: the sandbox would block it.
 const EXTERNAL = /<(script|link|img|iframe)\b[^>]*\b(src|href)\s*=\s*["']?(https?:)?\/\//i;
@@ -54,11 +56,11 @@ describe("MCP Apps screens (step 09)", { retry: LIVE_RETRY }, () => {
 
   it("lists every screen as an MCP Apps resource", async () => {
     const listed = (await modernCall(1, "resources/list")) as { result: { resources: Array<{ uri: string; mimeType?: string }> } };
-    for (const [, uri] of SCREENS) expect(listed.result.resources).toContainEqual(expect.objectContaining({ uri, mimeType: MCP_APP_MIME }));
+    for (const uri of SERVED) expect(listed.result.resources).toContainEqual(expect.objectContaining({ uri, mimeType: MCP_APP_MIME }));
   });
 
   it("serves each screen as one self-contained HTML file: scripts inlined, nothing from another origin", async () => {
-    for (const [, uri] of SCREENS) {
+    for (const uri of SERVED) {
       const read = (await modernCall(1, "resources/read", { uri })) as ReadResult;
       const [page] = read.result.contents;
       expect(page).toMatchObject({ uri, mimeType: MCP_APP_MIME });
@@ -75,7 +77,7 @@ describe("MCP Apps screens (step 09)", { retry: LIVE_RETRY }, () => {
       ((await asUser(token, () => modernCall(1, "resources/read", { uri }))) as ReadResult).result.contents[0]!.text;
     const whoA = await asUser(a.accessToken, () => callTool("whoami"));
     const meA = whoA.structuredContent as { orgId: string; email: string };
-    for (const [, uri] of SCREENS) {
+    for (const uri of SERVED) {
       const [pageA, pageB] = [await pageFor(a.accessToken, uri), await pageFor(b.accessToken, uri)];
       expect(pageA, uri).toBe(pageB);
       // The data comes only through tool results, scoped to each token.

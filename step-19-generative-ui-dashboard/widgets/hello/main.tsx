@@ -3,10 +3,7 @@
 // It shows who the connection acts for. Every value comes from whoami's
 // structuredContent, which the server built from the verified token, and is
 // rendered as React text, so a name like "<img onerror=...>" shows as text.
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { useToolResult } from "../shared/useToolResult";
-import "../shared/base.css";
+import { Screen, mount } from "../shared/library";
 
 // The fields of whoami's outputSchema this screen uses (src/server.ts).
 interface WhoAmI {
@@ -17,11 +14,7 @@ interface WhoAmI {
   tier: "shared" | "dedicated";
 }
 
-function Hello() {
-  const { state } = useToolResult<WhoAmI>("StockroomHello");
-  if (state.status === "connecting" || state.status === "waiting") return <p className="muted">Loading…</p>;
-  if (state.status === "error") return <p className="error" role="alert">{state.message}</p>;
-  const me = state.data;
+function Hello({ me }: { me: WhoAmI }) {
   return (
     <section className="card" aria-label="Signed-in user">
       <h1 style={{ fontSize: "1.1rem", margin: "0 0 4px" }}>Hello, {me.name}</h1>
@@ -35,8 +28,4 @@ function Hello() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Hello />
-  </StrictMode>,
-);
+mount(<Screen<WhoAmI> name="StockroomHello" loading="Loading…">{(me) => <Hello me={me} />}</Screen>);

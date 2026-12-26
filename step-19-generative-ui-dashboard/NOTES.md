@@ -23,6 +23,23 @@
 
 **Limits after step 19:** Hyperdrive is at 10 of 10, so step 20 needs room made first.
 
+## Prompt 3: the widget library (27 December)
+
+Every screen is now built from one set of shared parts (`widgets/shared/library.tsx` and `library.css`): Screen, Heading, KpiCards, DataTable, BarChart and Field.
+
+| Library widget | Screen | Opened by |
+| --- | --- | --- |
+| KPI card | `kpi-card` (new) | nothing yet: prompt 4 links it |
+| Table | `orders-table` | `list_orders` |
+| Chart | `sales-chart` | `get_sales_summary` |
+| Form | `order-form` | `open_order_form` |
+| Report | `task-status` | `get_report_status`, `generate_sales_report` |
+
+- **Same behaviour:** I compared the old and new builds in the local preview, in 50 states (light and dark, paging, table view, creating an order, errors). Text, layout and colours are the same. The one difference is the report: its headline numbers are slightly larger, to match the chart's, and its bars take the chart's rounded end.
+- **Text, never HTML:** a customer or product named `<img src=x onerror=...>` showed as those characters in the preview, with no image and no script run.
+- **To do before the first deploy:** the KPI card's description in `src/widgets.ts` is a TODO that I write myself.
+- **Checks:** typecheck clean, architecture check passed, offline tests 99 passed and 52 skipped (they need a database and run in CI).
+
 ## Reflection
 
 ⬜ TO FILL IN

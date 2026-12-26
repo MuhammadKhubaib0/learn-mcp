@@ -23,10 +23,9 @@
 // only for the next order.
 //
 // Untrusted text: customer and product names are rendered as React text.
-import { StrictMode, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useState } from "react";
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { useToolResult } from "../shared/useToolResult";
+import { type Column, DataTable, Field, Heading, Screen, mount } from "../shared/library";
 import { rupees } from "../shared/orders";
 import {
   type CreatedOrder,
@@ -38,17 +37,13 @@ import {
   estimateRupees,
   newIdempotencyKey,
 } from "../shared/order-form";
-import "../shared/base.css";
 import "./order-form.css";
 
-function OrderForm() {
-  const { app, state } = useToolResult<OrderFormData>("StockroomOrderForm");
-  if (state.status === "connecting" || state.status === "waiting") return <p className="muted">Opening the order form…</p>;
-  if (state.status === "error") return <p className="error" role="alert">{state.message}</p>;
-  if (state.data.customers.length === 0 || state.data.products.length === 0) {
+function OrderForm({ app, data }: { app: App | null; data: OrderFormData }) {
+  if (data.customers.length === 0 || data.products.length === 0) {
     return <p className="muted">This company has no customers or no products yet, so there is nothing to order.</p>;
   }
-  return <Form app={app} data={state.data} />;
+  return <Form app={app} data={data} />;
 }
 
 type Submit =
@@ -117,15 +112,47 @@ function Form({ app, data }: { app: App | null; data: OrderFormData }) {
     }
   }
 
+  const productOf = (l: DraftLine) => data.products.find((p) => p.product_id === l.product_id)!;
+  const columns: Column<DraftLine>[] = [
+    { key: "product", header: "Product", cell: (l) => <>{productOf(l).name} <span className="muted mono">{l.product_id}</span></> },
+    {
+      key: "quantity",
+      header: "Quantity",
+      num: true,
+      cell: (l, i) => (
+        <input
+          type="number"
+          min={1}
+          max={MAX_QUANTITY}
+          step={1}
+          value={Number.isNaN(l.quantity) ? "" : l.quantity}
+          onChange={(e) => setLine(i, { quantity: e.target.valueAsNumber })}
+          disabled={sending}
+          aria-label={`Quantity of ${productOf(l).name}`}
+        />
+      ),
+    },
+    { key: "price", header: "List price", num: true, className: "nowrap", cell: (l) => rupees(productOf(l).list_price_rupees) },
+    { key: "line", header: "Line", num: true, className: "nowrap", cell: (l) => (Number.isInteger(l.quantity) ? rupees(productOf(l).list_price_rupees * l.quantity) : "–") },
+    {
+      key: "remove",
+      header: <span className="visually-hidden">Remove</span>,
+      cell: (l, i) => (
+        <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={sending} aria-label={`Remove ${productOf(l).name}`}>
+          ✕
+        </button>
+      ),
+    },
+  ];
+
   return (
     // A <section>, not a <form>: hosts sandbox the widget's iframe, and without
     // the sandbox's allow-forms flag a form's submit event never fires. The
     // button calls create() itself instead.
     <section aria-label="New order">
-      <h1 className="title">New order</h1>
+      <Heading title="New order" />
 
-      <label className="field">
-        <span>Customer</span>
+      <Field label="Customer">
         <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} disabled={sending} required>
           <option value="">Choose a customer…</option>
           {data.customers.map((c) => (
@@ -134,57 +161,13 @@ function Form({ app, data }: { app: App | null; data: OrderFormData }) {
             </option>
           ))}
         </select>
-      </label>
+      </Field>
       {data.more.customers > 0 && <p className="muted small">{data.more.customers} more customers aren't listed. Ask in the chat to order for one of them.</p>}
 
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col" className="num">Quantity</th>
-              <th scope="col" className="num">List price</th>
-              <th scope="col" className="num">Line</th>
-              <th scope="col"><span className="visually-hidden">Remove</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, i) => {
-              const product = data.products.find((p) => p.product_id === l.product_id)!;
-              return (
-                <tr key={l.product_id}>
-                  <td>
-                    {product.name} <span className="muted mono">{product.product_id}</span>
-                  </td>
-                  <td className="num">
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_QUANTITY}
-                      step={1}
-                      value={Number.isNaN(l.quantity) ? "" : l.quantity}
-                      onChange={(e) => setLine(i, { quantity: e.target.valueAsNumber })}
-                      disabled={sending}
-                      aria-label={`Quantity of ${product.name}`}
-                    />
-                  </td>
-                  <td className="num nowrap">{rupees(product.list_price_rupees)}</td>
-                  <td className="num nowrap">{Number.isInteger(l.quantity) ? rupees(product.list_price_rupees * l.quantity) : "–"}</td>
-                  <td>
-                    <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={sending} aria-label={`Remove ${product.name}`}>
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable columns={columns} rows={lines} rowKey={(l) => l.product_id} />
 
       {lines.length < MAX_LINES && unused.length > 0 && (
-        <label className="field">
-          <span>Add a product</span>
+        <Field label="Add a product">
           <select
             value=""
             onChange={(e) => e.target.value && setLines([...lines, { product_id: e.target.value, quantity: 1 }])}
@@ -197,7 +180,7 @@ function Form({ app, data }: { app: App | null; data: OrderFormData }) {
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       )}
       {data.more.products > 0 && <p className="muted small">{data.more.products} more products aren't listed.</p>}
 
@@ -250,8 +233,8 @@ function Created({ result, onNew }: { result: CreatedOrder; onNew: () => void })
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <OrderForm />
-  </StrictMode>,
+mount(
+  <Screen<OrderFormData> name="StockroomOrderForm" loading="Opening the order form…">
+    {(data, app) => <OrderForm app={app} data={data} />}
+  </Screen>,
 );

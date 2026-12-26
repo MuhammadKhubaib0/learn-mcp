@@ -9,21 +9,21 @@
 //
 // Untrusted text: customer names and cities are rendered as React text, so a
 // name like "<img src=x onerror=...>" shows up as those characters, never as HTML.
-import { StrictMode, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useState } from "react";
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { useToolResult } from "../shared/useToolResult";
-import { type OrdersPage, nextPageArguments, rupees } from "../shared/orders";
-import "../shared/base.css";
+import { type Column, DataTable, Screen, mount } from "../shared/library";
+import { type OrderRow, type OrdersPage, nextPageArguments, rupees } from "../shared/orders";
 import "./orders-table.css";
 
-function OrdersTable() {
-  const { app, state } = useToolResult<OrdersPage>("StockroomOrdersTable");
-  if (state.status === "connecting" || state.status === "waiting") return <p className="muted">Loading orders…</p>;
-  if (state.status === "error") return <p className="error" role="alert">{state.message}</p>;
-  // A new list_orders result (the model called it again) starts a fresh table.
-  return <Pages key={JSON.stringify(state.data.filters) + state.data.page.next_cursor} app={app} first={state.data} />;
-}
+const COLUMNS: Column<OrderRow>[] = [
+  { key: "order", header: "Order", cell: (o) => o.order_id, className: "mono" },
+  { key: "date", header: "Date", cell: (o) => o.order_date, className: "nowrap" },
+  { key: "customer", header: "Customer", cell: (o) => <>{o.customer} <span className="muted mono">{o.customer_id}</span></> },
+  { key: "city", header: "City", cell: (o) => o.city },
+  { key: "lines", header: "Lines", cell: (o) => o.lines, num: true },
+  { key: "units", header: "Units", cell: (o) => o.units, num: true },
+  { key: "total", header: "Total", cell: (o) => rupees(o.total_rupees), num: true, className: "nowrap" },
+];
 
 function Pages({ app, first }: { app: App | null; first: OrdersPage }) {
   // Pages seen so far: Previous goes back without asking the server again.
@@ -66,36 +66,7 @@ function Pages({ app, first }: { app: App | null; first: OrdersPage }) {
         Orders {shownBefore + 1}–{shownBefore + page.page.returned} of {page.page.total_matching}
         <FilterNote filters={page.filters} />
       </p>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Order</th>
-              <th scope="col">Date</th>
-              <th scope="col">Customer</th>
-              <th scope="col">City</th>
-              <th scope="col" className="num">Lines</th>
-              <th scope="col" className="num">Units</th>
-              <th scope="col" className="num">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.orders.map((o) => (
-              <tr key={o.order_id}>
-                <td className="mono">{o.order_id}</td>
-                <td className="nowrap">{o.order_date}</td>
-                <td>
-                  {o.customer} <span className="muted mono">{o.customer_id}</span>
-                </td>
-                <td>{o.city}</td>
-                <td className="num">{o.lines}</td>
-                <td className="num">{o.units}</td>
-                <td className="num nowrap">{rupees(o.total_rupees)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable columns={COLUMNS} rows={page.orders} rowKey={(o) => o.order_id} />
       <nav className="pager" aria-label="Pages">
         <button type="button" onClick={() => setPages(pages.slice(0, -1))} disabled={pages.length === 1 || busy}>
           ← Previous
@@ -117,8 +88,9 @@ function FilterNote({ filters }: { filters: OrdersPage["filters"] }) {
   return parts.length ? <span className="muted"> · {parts.join(" · ")}</span> : null;
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <OrdersTable />
-  </StrictMode>,
+mount(
+  <Screen<OrdersPage> name="StockroomOrdersTable" loading="Loading orders…">
+    {/* A new list_orders result (the model called it again) starts a fresh table. */}
+    {(page, app) => <Pages key={JSON.stringify(page.filters) + page.page.next_cursor} app={app} first={page} />}
+  </Screen>,
 );
