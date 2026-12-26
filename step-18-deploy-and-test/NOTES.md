@@ -1,10 +1,10 @@
 # Step 18 notes: Deploying and Testing on claude.ai, Claude Desktop and ChatGPT
 
-**Live server (production):** https://learn-mcp-step-18.kmtmf54mvm.workers.dev/mcp (version `a32cdf92`, CI run 3)
+**Live server (production):** https://learn-mcp-step-18.kmtmf54mvm.workers.dev/mcp (version `2f32640c`, CI run 12)
 
-**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `4ec753dd`, CI run 8)
+**Staging:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp (version `6bc321ea`, CI run 12)
 
-**Defence video:** ⬜ TO FILL IN: paste the link here (up to five minutes, opens without signing in)
+**Defence video:** not recorded yet, to be added with step-18-done-v2
 
 ## Decisions for this step (20 December)
 
@@ -566,7 +566,7 @@ created_on (UTC)      deployment source  message          versions
 
 **What it doesn't fix:** in ChatGPT the server can't see whether the model really asked the person before sending the token back (`SECURITY.md`, "The two-call fallback's limit").
 
-**Status:** not deployed. Staging and production still run the old code.
+**Status:** released to production on 26 December, as part of 0.12.1 (below).
 
 ## Fix: who has to confirm, in ChatGPT (version 0.12.1, 26 December)
 
@@ -580,6 +580,14 @@ created_on (UTC)      deployment source  message          versions
 - **Accepted: ChatGPT's wrong wording in question 5.** As B, it called B's own 15% "the other company's". The server returned only B's own rule; the client described it wrongly.
 - **One-time exception: eval cases 16, 17, 24, 25, 27, 28 and 29 were not run on 0.12.1.** I don't claim they passed. Only the confirmation text changed, the logic didn't, CI's full suite is green, and `invite_member`, the tool that had failed, was completed in ChatGPT.
 - The full evidence is in `VERIFICATION.md` and `REVIEW.md`, "Review 2".
+
+**Released to production (26 December, 18:36 UTC):**
+- **Version:** `2f32640c-4dc6-4f3c-9fa3-05a101b87bab` at 100%, from CI run 12 (commit `95ab61a`, the same server code as `51b9344`). I approved it. I rejected run 11 because run 12 replaced it.
+- **Checked after the release:**
+  - The production smoke test passed 6 of 6.
+  - `whoami` was right in both clients, and both calls are in the production logs on this version: owner-a+prod, shared, in claude.ai (18:39:43 UTC), and owner-b+prod, dedicated, in ChatGPT (18:44:29 UTC).
+- **Not tried on production after the release:** `invite_member`. It was only tried on staging.
+- **Rollback target:** `a32cdf92`.
 
 ## Known issues
 
@@ -600,8 +608,6 @@ created_on (UTC)      deployment source  message          versions
 
 ## Reflection
 
-⬜ TO FILL IN, in my own words, then delete this line:
-
-1. What I learned:
-2. What was hard, and how I got past it:
-3. What I will learn next on my own:
+1. Seekha: Is step mein waqt bohat laga lekin seekhne ko bhi bohat mila. Step 17 ke evals aur is step ka test plan manually kar ke samajh aaya ke prompt ke baad kaun sa tool call hota hai aur kab hota hai. Ye bhi seekha ke errors ko kam se kam kaise karte hain.
+2. Mushkil: Sab se mushkil manual evaluation thi. Lekin ek ek kar ke khud karne se meri skill strong hui.
+3. Aage: Main tools ko is tarah behtar design karna seekhunga ke evals mein kam se kam errors aayein.

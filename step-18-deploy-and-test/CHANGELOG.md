@@ -2,13 +2,16 @@
 
 Newest first. Each production release lists its Worker version ID. How releases work: `RELEASE.md`.
 
-## Unreleased: 0.12.1
+## 0.12.1: production live (26 December 2026)
 
+- **Production version:** `2f32640c-4dc6-4f3c-9fa3-05a101b87bab`, deployed by CI run 12 from commit `95ab61a` after approval. The server code is the same as `51b9344`, the commit tested on staging.
+- **It includes everything in 0.12.0 below,** which never went to production on its own.
+- **After the release:** the smoke test and `whoami` in both clients passed. `invite_member` was not tried on production.
 - **Clearer wording for clients without a confirmation form (ChatGPT).** The confirmation now says that the user of the chat must agree, not the person named in the request. In 0.12.0, ChatGPT waited for the invited person's agreement. This covers all seven tools that ask for a confirmation.
 - **Wording only:** the token, what it's tied to, its expiry and the form in Claude are unchanged.
 - **Refresh the connector** in ChatGPT after this release, and after any release that changes a tool's inputs.
 
-## Unreleased: 0.12.0 (staging only)
+## 0.12.0: staging only (26 December 2026)
 
 - **`invite_member` now asks the person to confirm** before it creates, renews or changes an invitation. The question names the email and the role, and says when it gives admin access or raises a pending invitation.
   - **In claude.ai and Claude Desktop** it's a form. **In ChatGPT** it takes two calls: the first changes nothing and returns a `confirmation_token`.

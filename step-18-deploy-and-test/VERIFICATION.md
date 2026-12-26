@@ -1,12 +1,12 @@
 # Verification: step 18, 26 December 2026, commit `51b9344` (version 0.12.1)
 
-> **Finished before the release:** production still runs `a32cdf92`. Seven eval cases were **not run**, by my one-time exception (see "My decisions"). The earlier check of `d8c5eed`, done after its release, is this file in commit `b30c8bd`.
+> **Finished before the release.** The release followed on 26 December (see "After the release"). Seven eval cases were **not run**, by my one-time exception (see "My decisions"). The earlier check of `d8c5eed`, done after its release, is this file in commit `b30c8bd`.
 
 | | |
 | --- | --- |
-| **To be released** | commit `51b9344`, CI run 11 |
+| **Released** | production version `2f32640c-4dc6-4f3c-9fa3-05a101b87bab`, built by CI run 12 from `95ab61a`. Its server code is the same as `51b9344`: only documents and screenshots differ |
 | **Tested** | staging version `3dc1a370-2c00-44c7-a860-d5fade579a95`, built by CI from `51b9344` and live since 25 December, 21:56 UTC |
-| **What changed since production** (`d8c5eed`) | `invite_member` asks for confirmation (0.12.0); the confirmation's wording (0.12.1). Server files: `src/company-admin.ts`, `src/confirm.ts`, `src/server.ts`. No migration, config or dependency change |
+| **What changed since the last release** (`d8c5eed`) | `invite_member` asks for confirmation (0.12.0); the confirmation's wording (0.12.1). Server files: `src/company-admin.ts`, `src/confirm.ts`, `src/server.ts`. No migration, config or dependency change |
 | **Rollback target** | production version `a32cdf92-ef9b-4f16-9d3a-849271242a6e` |
 | **Browser driver** | Claude in Chrome |
 | **Test users** | owner-a+staging@example.com (company A, shared tier, claude.ai) and owner-b+staging@example.com (company B, dedicated tier, ChatGPT) |
@@ -61,6 +61,13 @@ The form's code is the same in 0.12.1. Claude hasn't been tried with the new wor
    - **My reason:** only the confirmation text changed, not the logic. CI's full suite is green. `invite_member`, the tool that had failed, was completed in ChatGPT.
    - **What stays unknown:** how the clients handle the new text for the other six tools, and for `invite_member` in Claude.
 
+## After the release (26 December 2026)
+
+- **Live version:** `2f32640c` at 100%, since 18:36 UTC.
+- **Smoke test on production:** 6 of 6 passed.
+- **`whoami` on production:** owner-a+prod, shared, in claude.ai (18:39:43 UTC), and owner-b+prod, dedicated, in ChatGPT (18:44:29 UTC). The production logs show both calls on this version.
+- **Not tried on production:** `invite_member`. The confirmation was only tried on staging.
+
 ## Review of `d8c5eed` to `51b9344` against `REVIEW.md`
 
 | Section | Result |
@@ -74,7 +81,7 @@ The form's code is the same in 0.12.1. Claude hasn't been tried with the new wor
 
 ## What this does not prove
 
-- **Production itself.** Its data, secrets and connectors aren't tested here.
+- **Production's business answers and confirmations.** After the release, only the smoke test and `whoami` ran there.
 - **That a client describes a right answer correctly.** Question 5 as B shows it may not.
 - **That the model really asked me.** In ChatGPT the server can't see that. The screenshot shows it did this time.
 - **Isolation of sales figures through these questions.** A and B hold the same demo sales. The cross-tenant suite is the proof.
