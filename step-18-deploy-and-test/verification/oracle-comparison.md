@@ -1,6 +1,6 @@
 # Oracle comparison: staging
 
-- **Run at:** 2026-12-25T14:07:36.995Z
+- **Run at:** 2026-12-25T22:20:43.667Z
 - **Server:** https://learn-mcp-step-18-staging.kmtmf54mvm.workers.dev/mcp
 - **Oracle:** the answers in commit `45c80b8`
 - **Signed in as:** owner-a+staging@example.com and owner-b+staging@example.com, scope `stockroom:read` only, both checked with `whoami`

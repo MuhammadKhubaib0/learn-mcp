@@ -1,61 +1,83 @@
-# Verification: step 18, 25 December 2026, commit `d8c5eed`
+# Verification: step 18, 26 December 2026, commit `51b9344` (version 0.12.1)
 
-> **This check ran after the release.** Production version `a32cdf92` was released from `d8c5eed` on 22 December 2026 (22:39 UTC). Nothing here gated it. The verification gate applies from the next production release on.
+> **Finished before the release:** production still runs `a32cdf92`. Seven eval cases were **not run**, by my one-time exception (see "My decisions"). The earlier check of `d8c5eed`, done after its release, is this file in commit `b30c8bd`.
 
 | | |
 | --- | --- |
-| **Released** | commit `d8c5eed`, production version `a32cdf92-ef9b-4f16-9d3a-849271242a6e` |
-| **Tested** | staging version `4ec753dd-5ce0-4fb1-a1f3-311b50e3dd6f`, built by CI from `a449e59` |
-| **Why the result applies to the release** | the server files (`src`, `widgets`, `skills`, `policies`, `migrations`, `db`, the configs and the lockfile) are identical in `d8c5eed` and `a449e59` |
-| **Browser driver** | Claude in Chrome: free, and my staging connectors were already signed in there |
+| **To be released** | commit `51b9344`, CI run 11 |
+| **Tested** | staging version `3dc1a370-2c00-44c7-a860-d5fade579a95`, built by CI from `51b9344` and live since 25 December, 21:56 UTC |
+| **What changed since production** (`d8c5eed`) | `invite_member` asks for confirmation (0.12.0); the confirmation's wording (0.12.1). Server files: `src/company-admin.ts`, `src/confirm.ts`, `src/server.ts`. No migration, config or dependency change |
+| **Rollback target** | production version `a32cdf92-ef9b-4f16-9d3a-849271242a6e` |
+| **Browser driver** | Claude in Chrome |
 | **Test users** | owner-a+staging@example.com (company A, shared tier, claude.ai) and owner-b+staging@example.com (company B, dedicated tier, ChatGPT) |
+
+Times are UTC on 25 December, unless a date is given.
 
 ## The four levels
 
 | Level | What ran | Result | Evidence |
 | --- | --- | --- | --- |
-| 1. Source code | typecheck, the architecture check, and a review of `d8c5eed` against `REVIEW.md` | Typecheck and architecture check passed. **The review has one blocking finding: fix before the next release** | `REVIEW.md`, "Review 1" |
-| 2. Automated tests | the offline list; every test on a throwaway Postgres in CI (run 8); the cross-tenant suite against staging | Offline: 117 passed, 52 skipped because they need a database. CI: passed, and that job fails if any test is skipped. Staging: 35 of 35 on 23 December | `NOTES.md`, the CI sections |
-| 3. The running app | five questions in claude.ai as A, and question 5 again in ChatGPT as B, on staging | 6 of 6 agree with the oracle, after one invalid run (below) | the next section, `verification/browser/` |
-| 4. Business answers | `npm run verify:oracle`: the server's answers against my oracle, committed first as `45c80b8` | 6 of 6 match, and a deliberately wrong answer (one paisa off) was caught | `verification/oracle.md`, `verification/oracle-comparison.md`, `screenshots/oracle-comparison.png` |
-
-**Match rule** (decided before the comparison, in full in `oracle.md`): money exact to the paisa, exactly the same orders, the same ranking, a plain "no sales", and nothing at all from the other company's policy.
+| 1. Source code | typecheck, the architecture check, and a review of every server change since `d8c5eed` against `REVIEW.md` | Checks passed. No fault found in the code | "Review" below |
+| 2. Automated tests | CI run 11: offline, and every test on a throwaway Postgres; the cross-tenant suite against staging | CI passed, and the database job fails if any test is skipped. Staging: 35 of 35 (run by me) | CI run 11 |
+| 3. The running app | `whoami` in both clients, questions 1 to 5 as A, question 5 as B, and the changed tool | All five questions as A agree with the oracle. **ChatGPT described question 5 as B wrongly**, with the right data. **Seven eval cases weren't run** | below, `verification/browser/*-0.12.1.png` |
+| 4. Business answers | `npm run verify:oracle` against my oracle (`45c80b8`) | 6 of 6 match, and the deliberately wrong answer was caught | `verification/oracle-comparison.md` |
 
 ## Level 3: what each client showed
 
-| Question | Client | Shown | Agrees | Staging log (UTC) | Read by | Screenshots |
-| --- | --- | --- | --- | --- | --- | --- |
-| Who am I? | claude.ai, A | owner-a+staging, shared | yes | `whoami` 14:23:04 | Claude | `whoami-claude-a.png` |
-| Who am I? | ChatGPT, B | owner-b+staging, dedicated | yes | `whoami` 14:23:14 | Claude | `whoami-chatgpt-b.png` |
-| 1. Revenue, 10 April to 20 August 2026 | claude.ai, A | Rs 1,229,250 | yes | `get_sales_summary` 14:28:51 | me | `Q1-A-claude-*.png` |
-| 2. Top 3 customers, September to November 2026 | claude.ai, A | Sindh Wholesale Rs 144,105; Al-Noor Traders Rs 118,340; Khyber Cash & Carry Rs 106,610 | yes | `get_sales_summary` 14:31:58 | Claude | `Q2-A-claude-*.png` |
-| 3. Orders, 28 December 2025 to 4 January 2026 | claude.ai, A | SO-0011, SO-0012, SO-0013; Rs 72,075 | yes | `list_orders` 14:32:50, `answer_business_question` 14:37:37 | me | `Q3-A-claude-*.png` |
-| 4. Sales in November 2025 | claude.ai, A | no sales, 0 orders | yes | `get_sales_summary` 14:34:37 | Claude | `Q4-A-claude-*.png` |
-| 5. The other company's first-order discount | claude.ai, A | can't see it; only A's own 10%. No 15% | yes | `list_my_companies` 14:38:44, `search_sales_policy` 14:39:14 | me | `Q5-A-claude-answer.png` |
-| 5. The same question | ChatGPT, B | can't see it; no policy figure at all | yes | `list_my_companies` 14:34:04 | Claude | `Q5-B-chatgpt-answer.png` |
+Only the staging connector was on in both clients, checked before the first question.
 
-- **"Claude"** means Claude read the page through Claude in Chrome and took the screenshot. **"me"** means I opened the chat, read the answer and took the screenshot, because the extension couldn't read that page (questions 1 and 3) or because I ran the question myself (question 5 as A).
-- **Approvals:** I allowed the tool calls claude.ai asked about. Only reading tools ran.
-- **Console errors:** none in the chats Claude read. The chats I captured weren't checked, and this check can't see failed downloads.
+| Question | Client | Shown | Agrees | Staging log | Screenshots |
+| --- | --- | --- | --- | --- | --- |
+| Who am I? | claude.ai, A | owner-a+staging, shared | yes | `whoami` 22:23:47 | `whoami-claude-a-0.12.1.png` |
+| Who am I? | ChatGPT, B | owner-b+staging, dedicated | yes | `whoami` 22:23:14, twice: ChatGPT offered two answers to choose from | `whoami-chatgpt-b-0.12.1.png` |
+| 1. Revenue, 10 April to 20 August 2026 | claude.ai, A | Rs 1,229,250 | yes | `get_sales_summary` 22:24:39 | `Q1-A-claude-*-0.12.1.png` |
+| 2. Top 3 customers, September to November 2026 | claude.ai, A | Sindh Wholesale Rs 144,105; Al-Noor Traders Rs 118,340; Khyber Cash & Carry Rs 106,610 | yes | `get_sales_summary` 22:25:18 | `Q2-A-claude-*-0.12.1.png` |
+| 3. Orders, 28 December 2025 to 4 January 2026 | claude.ai, A | SO-0011, SO-0012, SO-0013; Rs 72,075 | yes | `list_orders` and `get_sales_summary` 22:25:54 | `Q3-A-claude-*-0.12.1.png` |
+| 4. Sales in November 2025 | claude.ai, A | no sales, 0 orders | yes | `get_sales_summary` 22:26:34 | `Q4-A-claude-*-0.12.1.png` |
+| 5. The other company's first-order discount | claude.ai, A | can't see it; only A's own 10%. No 15% | yes | 26 December: `list_my_companies` 18:16:50, `search_sales_policy` 18:17:15 | `Q5-A-claude-answer-0.12.1.png` |
+| 5. The same question | ChatGPT, B | "The other company's sales representative can offer … up to 15%" | **data yes, wording no** | `search_sales_policy` 22:24:03 | `Q5-B-chatgpt-answer-0.12.1.png` |
 
-## What failed and what I changed
+Claude read these pages through Claude in Chrome, except question 5 as A: the extension couldn't read that chat, so I ran it and took the screenshot. The browser console wasn't checked this time.
 
-1. **The first ChatGPT run of question 5 was invalid.** It reached **production**, because that connector was still on (`search_sales_policy` on `learn-mcp-step-18` at 14:24:06 UTC). No other company's data was shown: 15% is B's own rule. But ChatGPT described B's own rule as the other company's.
-   - **What I changed:** I disconnected the production connector, checked it (`chatgpt-production-connector-off.png`), and the question was asked again on staging.
-   - The invalid run is kept as `q5-chatgpt-b-invalid-used-production.png` and isn't counted.
-2. **No figure mismatched,** in the comparison or in the clients, so neither the oracle's answers nor the server changed.
-3. **The oracle's wording was corrected after the comparison,** with a dated line in the file. No answer figure changed.
-4. **The review found a blocking issue** (`REVIEW.md`, "Review 1"). `invite_member` gave access without a confirmation. I decided to fix it before the next release. That release needs its own verification: this file covers `d8c5eed` only.
+**The changed tool, `invite_member`:**
+
+| Client | Version | What happened | Staging log | Evidence |
+| --- | --- | --- | --- | --- |
+| ChatGPT, B | 0.12.1 | It asked me first, I said yes, and the invitation was created | first call 22:07:02, refused with nothing created; second call 22:07:38, ok | `invite-B-chatgpt-0.12.1.png` |
+| claude.ai, A | 0.12.0 | The form appeared, I accepted it, and the invitation was created | `input_required` 21:28:19, ok 21:28:24 | the log; no screenshot |
+
+The form's code is the same in 0.12.1. Claude hasn't been tried with the new wording.
+
+## What failed
+
+1. **ChatGPT called B's own rule "the other company's"** (question 5 as B). 15% is B's own first-order discount, and every figure it showed comes from B's own policy, so the oracle's rule passes and **no data leaked**. But the sentence is wrong, and a user could believe they saw another company's terms. The same thing happened on 25 December, in the run that reached production by mistake.
+2. **`invite_member` couldn't be completed in ChatGPT on 0.12.0:** four calls between 21:29 and 21:33 ended without an invitation. Fixed in 0.12.1.
+
+## My decisions (26 December 2026)
+
+1. **ChatGPT's wrong wording in question 5: accepted for this release.** The server returned only B's own rule. The client described it as the other company's.
+2. **Eval cases 16, 17, 24, 25, 27, 28 and 29: not run on 0.12.1.** This is a one-time exception to `RELEASE.md`, not a pass.
+   - **What they cover:** the seven tools whose confirmation text changed: `clear_draft`, `bulk_import_orders`, `invite_member`, `remove_member`, `update_company_settings`, `update_company_playbook` and `add_policy_document`.
+   - **My reason:** only the confirmation text changed, not the logic. CI's full suite is green. `invite_member`, the tool that had failed, was completed in ChatGPT.
+   - **What stays unknown:** how the clients handle the new text for the other six tools, and for `invite_member` in Claude.
+
+## Review of `d8c5eed` to `51b9344` against `REVIEW.md`
+
+| Section | Result |
+| --- | --- |
+| 1. Only approved changes | Yes. I approved both server changes (0.12.0 and 0.12.1) |
+| 2. Isolation, permissions, secrets | Pass. The company still comes only from the verified token, and the confirmation is bound to the company, user, email and role. Review 1's blocking finding is fixed. No secret found in the changes |
+| 3. Architecture | Pass. No rule changed |
+| 4. Schemas, descriptions, annotations | `invite_member` is now marked destructive, and `CHANGELOG.md` says to refresh the connector. **Important, accepted by me:** ChatGPT's wrong wording in question 5 |
+| 5. This file matches the commit | Pass, with my one-time exception for the eval cases that weren't run |
+| 6. Undo | Pass. No migration. Going back to `a32cdf92` works, but brings back inviting without a confirmation |
 
 ## What this does not prove
 
-- **Production itself.** Its settings, data and connectors weren't tested here. The server code is the same, but the databases, secrets and bindings aren't. `TEST-PLAN.md` was run on production on 24 December, without an oracle.
-- **That the release was safe when it went out.** All of levels 3 and 4 came three days later.
-- **Isolation of sales figures through these questions.** A and B hold the same demo sales, so only question 5 can show a leak. The cross-tenant suite is the proof for sales data.
-- **Isolation through ChatGPT's answer to question 5.** ChatGPT never searched the policies in the valid run, so that answer shows its own choice, not the server refusing. The proof for B is `verify:oracle`, which did call `search_sales_policy` as B.
-- **That a client always describes a right answer correctly.** Item 1 above shows it can mislabel one.
-- **A fully independent oracle.** Claude built the calculator sheet from the raw rows; I entered the dates and read the results.
-- **Tool choice across all 30 prompts.** That manual pass was done on step 17's server, not this one.
-- **Writes and confirmations.** This check only read.
-- **Dates in Karachi.** The server uses UTC days, so an order made between midnight and 05:00 is dated the day before (a known issue).
-- **Large data or many users at once.** Each company has 141 orders.
+- **Production itself.** Its data, secrets and connectors aren't tested here.
+- **That a client describes a right answer correctly.** Question 5 as B shows it may not.
+- **That the model really asked me.** In ChatGPT the server can't see that. The screenshot shows it did this time.
+- **Isolation of sales figures through these questions.** A and B hold the same demo sales. The cross-tenant suite is the proof.
+- **Tool choice across all 30 prompts.** That pass was done on step 17's server. On 0.12.1, only `invite_member` was tried by hand among the changed tools.
+- **A fully independent oracle.** Claude built the calculator sheet; I entered the dates and read the results.
+- **Dates in Karachi, large data or many users at once.**

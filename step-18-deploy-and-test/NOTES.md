@@ -574,7 +574,12 @@ created_on (UTC)      deployment source  message          versions
 - **The fix is wording only:** it now says the user of this chat must agree, not the person named in the request. The confirmation's rules didn't change.
 - **Refresh ChatGPT's connector after any release that changes a tool's inputs.** It still had the old tool list, without `confirmation_token`, until I refreshed it.
 - **Left on staging:** company A has a pending invitation for teammate-a@example.com, from the Claude check. It expires after 48 hours.
-- **Still to prove:** that ChatGPT now completes it. Tests check the words, not how a model reads them.
+- **Proven on staging (version `3dc1a370`):** ChatGPT asked me, I said yes, and the invitation was created (`verification/browser/invite-B-chatgpt-0.12.1.png`).
+
+**My decisions for this release (26 December):**
+- **Accepted: ChatGPT's wrong wording in question 5.** As B, it called B's own 15% "the other company's". The server returned only B's own rule; the client described it wrongly.
+- **One-time exception: eval cases 16, 17, 24, 25, 27, 28 and 29 were not run on 0.12.1.** I don't claim they passed. Only the confirmation text changed, the logic didn't, CI's full suite is green, and `invite_member`, the tool that had failed, was completed in ChatGPT.
+- The full evidence is in `VERIFICATION.md` and `REVIEW.md`, "Review 2".
 
 ## Known issues
 

@@ -72,7 +72,8 @@ Rerun the checks the fix affects, update `VERIFICATION.md`, and review the chang
 
 | Date | Commit and version | Kind | Blocking | Important | Minor | My decision |
 | --- | --- | --- | --- | --- | --- | --- |
-| 25 December 2026 | `d8c5eed`, `a32cdf92` | review after release, not a gate | 1 | 3 | 4 | **Blocking:** fix before the next release (25 December). **Important:** ⬜ reasons drafted in `NOTES.md`, not approved yet |
+| 25 December 2026 | `d8c5eed`, `a32cdf92` | review after release, not a gate | 1 | 3 | 4 | **Blocking:** fix before the next release (25 December). **Important:** reasons approved in `NOTES.md` (26 December) |
+| 26 December 2026 | `51b9344`, staging `3dc1a370` | gate, before the release | 0 open | 1 | 0 | **Important:** accepted for this release. **Eval cases:** one-time exception, not run |
 
 ## Review 1: `d8c5eed`, 25 December 2026 (after the release, not a gate)
 
@@ -112,3 +113,12 @@ Rerun the checks the fix affects, update `VERIFICATION.md`, and review the chang
 - **Annotations:** no tool that writes is marked read-only.
 - **Undo:** no new migration, and the previous version, `7d22a3b7`, is written down.
 - **`VERIFICATION.md`:** it didn't exist at the release. It does now, and covers the same server code.
+
+## Review 2: `51b9344` (version 0.12.1), 26 December 2026, before the release
+
+**Who did it:** Claude read every server change since `d8c5eed` (`company-admin.ts`, `confirm.ts`, `server.ts`) and gathered the evidence in `VERIFICATION.md`. I made the decisions.
+
+- **Blocking: nothing open.** Review 1's blocking finding is fixed: `invite_member` now asks for confirmation before it writes.
+- **Important: ChatGPT described B's own discount as the other company's** (section 4). **My decision:** accepted for this release. The server returned only B's own rule, and the client described it wrongly.
+- **A required check that wasn't run:** eval cases 16, 17, 24, 25, 27, 28 and 29, for the seven tools whose confirmation text changed. That would normally block. **My decision:** a one-time exception. They are **not run**, not passed. Only the text changed, CI's full suite is green, and `invite_member` was completed in ChatGPT.
+- **Rollback target:** `a32cdf92`. No migration.
