@@ -1,0 +1,87 @@
+/* The report task's progress, then the report. Text stays in the host's text
+   colours; the one accent marks the step the report is on. */
+:root {
+  --sr-accent: #257de0;
+  --sr-bar: #257de0;
+}
+:root[data-theme="dark"] {
+  --sr-accent: #338ced;
+  --sr-bar: #338ced;
+}
+.title {
+  font-size: 1.05em;
+  margin: 0;
+}
+.sub {
+  margin: 2px 0 10px;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.steps li {
+  color: var(--color-text-secondary, var(--sr-muted));
+}
+.steps li.done::before {
+  content: "✓ ";
+}
+.steps li.now {
+  color: var(--sr-accent);
+  font-weight: 600;
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+}
+.tiles dt {
+  color: var(--color-text-secondary, var(--sr-muted));
+  font-size: 0.9em;
+}
+.tiles dd {
+  margin: 0;
+  font-size: 1.2em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.months {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.months li {
+  display: grid;
+  grid-template-columns: 5.5em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  height: 10px;
+}
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sr-bar);
+  min-width: 1px;
+}
+.tops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 4px 24px;
+}
+.tops h2 {
+  font-size: 0.95em;
+  margin: 0 0 4px;
+}
+.tops ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
