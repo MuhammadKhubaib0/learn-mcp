@@ -82,6 +82,7 @@ describe("Skills over MCP: the shared monthly-sales-review skill (step 10)", { r
     const text = (await read(REVIEW)).result!.contents[0]!.text;
     expect(text.startsWith("---\nname: monthly-sales-review\n")).toBe(true);
     for (const [, link] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      if (link!.startsWith("#")) continue; // a heading in the same file
       expect(`skill://stockroom/monthly-sales-review/${link}`, link).toBe(WIDGETS_FILE);
     }
   });
@@ -115,10 +116,10 @@ describe("Skills over MCP: the shared monthly-sales-review skill (step 10)", { r
     const text = (await read(REVIEW)).result!.contents[0]!.text + (await read(WIDGETS_FILE)).result!.contents[0]!.text;
     // Snake_case words in backticks are tool names, or one of the result and
     // input fields the skill quotes. Anything else is a tool that doesn't exist.
-    const FIELDS = ["group_by", "data_range", "last_order_date"];
+    const FIELDS = ["group_by", "data_range", "last_order_date", "fiscal_year_start_month"];
     const named = new Set([...text.matchAll(/`([a-z]+(?:_[a-z]+)+)/g)].map((m) => m[1]!).filter((n) => !FIELDS.includes(n)));
     for (const name of named) expect(tools, `the skill names ${name}`).toContain(name);
-    for (const needed of ["get_sales_summary", "list_orders"]) expect(named, needed).toContain(needed);
+    for (const needed of ["get_sales_summary", "list_orders", "get_company_settings"]) expect(named, needed).toContain(needed);
   });
 
   it("a file that isn't in the skill, or a path that escapes it, is not served", async () => {

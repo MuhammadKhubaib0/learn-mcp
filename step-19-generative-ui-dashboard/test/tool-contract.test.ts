@@ -22,6 +22,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { SERVER_INSTRUCTIONS, WRAPPED_TOOL, createServer } from "../src/server";
+import { SKILL_FILES } from "../src/skills.generated";
 import { WIDGET_URIS } from "../src/widgets";
 
 type Annotations = { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
@@ -62,12 +63,12 @@ const SCREENS: Record<string, string> = {
   list_orders: WIDGET_URIS["orders-table"],
   get_sales_summary: WIDGET_URIS["sales-chart"],
   open_order_form: WIDGET_URIS["order-form"],
+  answer_business_question: WIDGET_URIS["kpi-card"],
+  view_draft: WIDGET_URIS["kpi-card"],
+  get_import_status: WIDGET_URIS["kpi-card"],
   get_report_status: WIDGET_URIS["task-status"],
   generate_sales_report: WIDGET_URIS["task-status"],
 };
-
-// Step 19, prompt 3: the KPI card is built and served, but no tool opens it until prompt 4.
-const NOT_LINKED_YET: string[] = [WIDGET_URIS["kpi-card"]];
 
 // A description is a prompt for the model: long enough to say when to use the
 // tool and when not to, short enough that 30 of them stay cheap in context.
@@ -124,11 +125,10 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("6. each screen is opened by exactly the tools that should open it, and every linked screen is used", () => {
+  it("6. each screen is opened by exactly the tools that should open it, and every screen is used", () => {
     const linked = Object.fromEntries(tools().filter(([, t]) => t._meta?.ui?.resourceUri).map(([n, t]) => [n, t._meta!.ui!.resourceUri]));
     expect(linked).toEqual(SCREENS);
-    expect(new Set([...Object.values(linked), ...NOT_LINKED_YET])).toEqual(new Set(Object.values(WIDGET_URIS)));
-    for (const uri of NOT_LINKED_YET) expect(Object.values(linked)).not.toContain(uri);
+    expect(new Set(Object.values(linked))).toEqual(new Set(Object.values(WIDGET_URIS)));
   });
 
   it("7. every registered tool's handler is a withTenant wrapper for that same tool (ARCHITECTURE.md rule 6)", () => {
@@ -169,5 +169,19 @@ describe("the tool contract (offline)", () => {
     const named = SERVER_INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
     expect(named.length).toBeGreaterThan(0);
     for (const name of named) expect(TOOLS, `instructions name ${name}, which isn't a tool`).toContain(name);
+  });
+
+  it("10. the sales review skill names only real tools, reads the fiscal year for a quarter, and allows no forecast (step 19)", () => {
+    // skills.test.ts checks the served copy, live; this one runs offline.
+    const text = Object.values(SKILL_FILES["monthly-sales-review"]!).join("\n");
+    const fields = ["group_by", "data_range", "last_order_date", "fiscal_year_start_month"];
+    const named = [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)/g)].map((m) => m[1]!).filter((n) => !fields.includes(n));
+    for (const name of named) expect(TOOLS, `the skill names ${name}, which isn't a tool`).toContain(name);
+    for (const tool of ["get_company_settings", "get_sales_summary", "list_orders"]) expect(named).toContain(tool);
+    expect(text).toContain("Stockroom has no forecast");
+    // For clients that don't load skills, the chart's tool says the same two things itself.
+    const summary = tools().find(([n]) => n === "get_sales_summary")![1].description!;
+    expect(summary).toContain("There is NO forecast");
+    expect(summary).toContain("get_company_settings");
   });
 });

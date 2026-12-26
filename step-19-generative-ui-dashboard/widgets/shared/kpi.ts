@@ -1,7 +1,6 @@
 // What the KPI card screen shows for each result it can be given:
 // answer_business_question's, view_draft's and get_import_status's
-// structuredContent (their outputSchemas in src/server.ts). The tools aren't
-// linked to the screen yet; that is step 19's prompt 4.
+// structuredContent (their outputSchemas in src/server.ts).
 //
 // Every number comes from the server. The only thing counted here is how many
 // rows arrived, and when the server cut the list that says "10+", not a total.

@@ -398,7 +398,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-19",
-    version: "0.12.1",
+    version: "0.13.0",
   }, {
     // Step 17: a short tool-choice guide for the client (see SERVER_INSTRUCTIONS).
     instructions: SERVER_INSTRUCTIONS,
@@ -495,12 +495,13 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "answer_business_question",
     {
       title: "Answer a sales question",
       description:
-        "Answers one of ten fixed sales questions from the company's sales database (orders, customers, products), for an optional date range. Use it for questions about revenue, best customers, best-selling products, categories, cities, order values, repeat or lapsed customers, unsold products and price changes. Pick the question that matches what the user asked; if none matches, say so instead of guessing. Each answer includes data_range (the company's first and last order dates): the data may end before today, so for \"last month\" or \"this year\" check data_range and pick dates inside it. Money is in rupees (and exact cents). It can't run custom queries. It has no screen: answer in words. For revenue, orders or average order value by month, product or customer (and any chart or graph of sales), use get_sales_summary instead, which shows a chart; to see individual orders, use list_orders.",
+        "Answers one of ten fixed sales questions from the company's sales database (orders, customers, products), for an optional date range. Use it for questions about revenue, best customers, best-selling products, categories, cities, order values, repeat or lapsed customers, unsold products and price changes. Pick the question that matches what the user asked; if none matches, say so instead of guessing. Each answer includes data_range (the company's first and last order dates): the data may end before today, so for \"last month\" or \"this year\" check data_range and pick dates inside it. Money is in rupees (and exact cents). It can't run custom queries. Its screen is a KPI card: the headline number, with a short table of the rows, so keep your text reply short. Pick it for one figure too, like \"what was our average order in November?\" (average_order_value). For revenue or orders by month, product or customer (and any chart or graph of sales), use get_sales_summary instead, which shows a chart; to see individual orders, use list_orders.",
       inputSchema: strictInput(
         "answer_business_question",
         {
@@ -535,6 +536,8 @@ export function createServer(): McpServer {
         truncated: z.boolean().describe("True when more rows exist than the limit allowed."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 19: the KPI card screen. Display only, it calls nothing back.
+      _meta: { ui: { resourceUri: WIDGET_URIS["kpi-card"] } },
     },
     withTenant("answer_business_question", async ({ question, from, to, limit }, tenant) => {
       if (from && to && from > to) {
@@ -723,7 +726,7 @@ export function createServer(): McpServer {
     {
       title: "Sales totals by month, product or customer",
       description:
-        "Totals for a period: the number of orders, revenue and average order value, plus revenue grouped by month, product (best sellers first) or customer (biggest spenders first). Groups past the limit are summed into rest, so the totals always cover the whole period. Pick it for totals and trends: \"how did we do\", \"sales by month\", \"revenue this year\", \"top products\", \"best customers\", and whenever the user asks for a chart or graph of sales. Its screen shows the totals and a bar chart of the groups (with a table view), so keep your text reply short and don't repeat every row. Money is what customers actually paid, in rupees and exact cents. For other questions (repeat or inactive customers, unsold products, price changes, cities, categories) use answer_business_question, which answers in words; to see individual orders use list_orders.",
+        "Totals for a period: the number of orders, revenue and average order value, plus revenue grouped by month, product (best sellers first) or customer (biggest spenders first). Groups past the limit are summed into rest, so the totals always cover the whole period. Pick it for totals and trends: \"how did we do\", \"last quarter\", \"sales by month\", \"top products\", \"best customers\", and any chart or graph of sales. For a quarter or fiscal year, first read the fiscal year's start with get_company_settings, then pass exact from and to dates and say them. There is NO forecast: if asked for one, show actual sales, say there is no forecast, and never estimate a future number. Its screen shows the totals and a bar chart (with a table view), so keep your text reply short. Money is what customers actually paid, in rupees and exact cents. For one figure, or repeat or inactive customers, unsold products, price changes, cities or categories, use answer_business_question; to see individual orders use list_orders.",
       inputSchema: strictInput(
         "get_sales_summary",
         {
@@ -1174,7 +1177,7 @@ export function createServer(): McpServer {
     {
       title: "Get company settings",
       description:
-        "Shows the signed-in user's company settings: its currency, the month its fiscal year starts, and the large-sale threshold (an order at or above it counts as a large sale). Any member may read them. Use it before answering questions that depend on them, such as \"this fiscal year\" or \"large orders\". If they aren't set yet, it says so: don't assume defaults. Takes no input.",
+        "Shows the signed-in user's company settings: its currency, the month its fiscal year starts, and the large-sale threshold (an order at or above it counts as a large sale). Any member may read them. Use it before answering questions that depend on them, such as \"last quarter\", \"this fiscal year\" or \"large orders\". If they aren't set yet, it says so: don't assume defaults. Takes no input.",
       inputSchema: strictInput("get_company_settings", {}),
       outputSchema: z.object({
         configured: z.boolean().describe("False when an admin hasn't set the settings yet."),
@@ -1633,15 +1636,18 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "view_draft",
     {
       title: "View the draft order",
       description:
-        "Shows the signed-in user's draft order: the customer, each product and quantity, today's list prices and an estimated total, and any product or customer that is no longer in the company. Use it when the user asks what is in their order so far, and before submit_draft, to show them the draft and confirm it. Takes no input. If there is no draft, it says so. Not for \"what's new\": use list_recent_events.",
+        "Shows the signed-in user's draft order: the customer, each product and quantity, today's list prices and an estimated total, and any product or customer that is no longer in the company. Use it when the user asks what is in their order so far, and before submit_draft, to show them the draft and confirm it. Its screen is a KPI card with the estimated total and the lines, so keep your text reply short. Takes no input. If there is no draft, it says so. Not for \"what's new\": use list_recent_events.",
       inputSchema: strictInput("view_draft", {}),
       outputSchema: z.object({ draft: pricedDraftSchema.nullable() }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 19: the KPI card screen. Display only, it calls nothing back.
+      _meta: { ui: { resourceUri: WIDGET_URIS["kpi-card"] } },
     },
     withTenant("view_draft", async (_args, tenant) => {
       const draft = await userState(tenant).getDraft();
@@ -1788,12 +1794,13 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_import_status",
     {
       title: "Check a bulk import",
       description:
-        `Shows how a bulk order import is going: rows done, rows failed with the reasons, rows still waiting, and whether it has finished. Only imports the signed-in user started, in their company. Give the import_id from bulk_import_orders, or leave it out for the user's latest import. Failures are summarised by reason, with at most ${FAILED_ROWS_SHOWN} failed rows listed. If it isn't finished, check again in a little while. Not for \"what's new\": use list_recent_events.`,
+        `Shows how a bulk order import is going: rows done, rows failed with the reasons, rows still waiting, and whether it has finished. Only imports the signed-in user started, in their company. Give the import_id from bulk_import_orders, or leave it out for the user's latest import. Failures are summarised by reason, with at most ${FAILED_ROWS_SHOWN} failed rows listed. Its screen is a KPI card with those counts and the failed rows, so keep your text reply short. If it isn't finished, check again in a little while. Not for \"what's new\": use list_recent_events.`,
       inputSchema: strictInput("get_import_status", {
         import_id: z.uuid({ error: "import_id must be the ID bulk_import_orders returned (a UUID)." }).optional()
           .describe("The import to check. Leave out for your latest import."),
@@ -1813,6 +1820,8 @@ export function createServer(): McpServer {
         more_failed_rows: z.number(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 19: the KPI card screen. Display only, it calls nothing back.
+      _meta: { ui: { resourceUri: WIDGET_URIS["kpi-card"] } },
     },
     withTenant("get_import_status", async ({ import_id }, tenant) => {
       const result = await fromDatabase("get_import_status", tenant, "read", (query, t) =>

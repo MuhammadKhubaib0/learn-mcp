@@ -12,15 +12,19 @@ const HELLO = "ui://stockroom/hello.html";
 const ORDERS_TABLE = "ui://stockroom/orders-table.html";
 const SALES_CHART = "ui://stockroom/sales-chart.html";
 const ORDER_FORM = "ui://stockroom/order-form.html";
+const KPI_CARD = "ui://stockroom/kpi-card.html"; // step 19
 // Each screen and the tool that opens it.
 const SCREENS: Array<[tool: string, uri: string]> = [
   ["whoami", HELLO],
   ["list_orders", ORDERS_TABLE],
   ["get_sales_summary", SALES_CHART],
   ["open_order_form", ORDER_FORM],
+  ["answer_business_question", KPI_CARD],
+  ["view_draft", KPI_CARD],
+  ["get_import_status", KPI_CARD],
 ];
-// Every screen the server serves, by URI: the KPI card (step 19) has no tool until prompt 4.
-const SERVED = [...SCREENS.map(([, uri]) => uri), "ui://stockroom/task-status.html", "ui://stockroom/kpi-card.html"];
+// Every screen the server serves, once each.
+const SERVED = [HELLO, ORDERS_TABLE, SALES_CHART, ORDER_FORM, KPI_CARD, "ui://stockroom/task-status.html"];
 const MCP_APP_MIME = "text/html;profile=mcp-app";
 // Anything loaded from another origin: the sandbox would block it.
 const EXTERNAL = /<(script|link|img|iframe)\b[^>]*\b(src|href)\s*=\s*["']?(https?:)?\/\//i;
@@ -47,7 +51,7 @@ describe("MCP Apps screens (step 09)", { retry: LIVE_RETRY }, () => {
     const handOffs: Array<[tool: string, mentions: string[]]> = [
       ["list_orders", ["get_sales_summary", "open_order_form", "create_order"]],
       ["get_sales_summary", ["list_orders", "answer_business_question", "chart"]],
-      ["answer_business_question", ["get_sales_summary", "list_orders", "no screen"]],
+      ["answer_business_question", ["get_sales_summary", "list_orders", "KPI card"]],
       ["open_order_form", ["create_order"]],
       ["create_order", ["open_order_form"]],
     ];
