@@ -8,11 +8,11 @@ When coding agents write most of the code, nobody reads every line. So this serv
 
 ## Rule 1: one door to the database
 
-**The rule:** only `src/db.ts` imports the database driver (`pg`) and sets the tenant (`app.tenant_id`). Tool code reaches the database only through `forTenant`, which takes the company from the verified token. `inTenantTransaction`, which takes a company ID, is called only by code that has no token: `db.ts` itself, `router.ts` (the tier lookup), `audit.ts` (the audit writer), `event-delivery.ts` (the event publisher and sweep), `imports-consumer.ts` (the import queue consumer) and `report-workflow.ts` (the report Workflow).
+**The rule:** only `src/db.ts` imports the database driver (`pg`) and sets the tenant (`app.tenant_id`). Tool code reaches the database only through `forTenant`, which takes the company from the verified token. `inTenantTransaction`, which takes a company ID, is called only by code that has no token: `db.ts` itself, `router.ts` (the tier lookup), `audit.ts` (the audit writer), `event-delivery.ts` (the event publisher and sweep), `imports-consumer.ts` (the import queue consumer), `report-workflow.ts` (the report Workflow) and `billing.ts` (upgrades and Stripe's webhook, step 20). A webhook has no signed-in user, so `db.ts` also has one read with no company set, `companyForCheckoutSession`, which can only turn a Checkout session ID into its company. Only `billing.ts` calls it.
 
 **What it protects:** every query a tool runs is in a transaction set to the caller's own company, with row-level security on, and no tool can pass a company of its own choosing.
 
-**Checked by:** the script. `pg` imported anywhere but `db.ts`, `app.tenant_id` anywhere but `db.ts`, or `inTenantTransaction(` called in any file not listed above fails.
+**Checked by:** the script. `pg` imported anywhere but `db.ts`, `app.tenant_id` anywhere but `db.ts`, or `inTenantTransaction(` called in any file not listed above fails. So does `companyForCheckoutSession(` called anywhere but `billing.ts`.
 
 **Its limit:** the check works per file. Background code that calls `inTenantTransaction` is trusted to take the company from a verified tenant envelope and re-check the person (`reloadTenant`); a search can't prove that. It is covered by the authority-at-run-time tests in `imports.test.ts`, `reports.test.ts`, `tasks.test.ts` and `events-live.test.ts`. A new file that mixes tool code and background code would also hide a tool-side call from the check, which is why the import consumer and the report Workflow have files of their own.
 
@@ -92,7 +92,7 @@ No module-level `new Map(...)` or `new WeakMap(...)` anywhere.
 
 ## Rule 9: who may read a secret
 
-**The rule:** each Worker secret is read in exactly one module: `BETTER_AUTH_SECRET` only in `auth.ts` (through `requireStrongSecret`), `REQUEST_STATE_SECRET` only in `confirm.ts` (through `requireStateSecret`); both refuse a missing, short or example value at start-up. `env` is never read by a computed name, copied, spread or looped over, with two named exceptions, each allowed only on its exact line:
+**The rule:** each Worker secret is read in exactly one module: `BETTER_AUTH_SECRET` only in `auth.ts` (through `requireStrongSecret`), `REQUEST_STATE_SECRET` only in `confirm.ts` (through `requireStateSecret`); both refuse a missing, short or example value at start-up. `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (step 20) are read only in `stripe.ts`, when billing needs them, so a missing one stops upgrades and not the sales tools; a live Stripe key is refused. `env` is never read by a computed name, copied, spread or looped over, with two named exceptions, each allowed only on its exact line:
 - `env[binding]` in `index.ts`, which picks a sign-in rate-limit binding from the fixed `AUTH_LIMITED` table, never from a request value.
 - `(env as unknown as Record<string, unknown>)[route.database]` in `router.ts`, which reaches a dedicated company's own Hyperdrive binding. **Why it's safe:** the name comes from that company's row in the tenants catalog, never from a request or a tool's input; it must match `^HYPERDRIVE_[A-Z0-9_]{1,40}$` before the lookup (so no secret's name can pass); and the result must be a Hyperdrive binding, or the call stops with an error. **Why we keep it:** step 7 chose a lookup by name so that a new enterprise database needs only a config entry and a catalog row, with no code change and no deploy of new code. A fixed table in code would remove the computed read but bring that back.
 

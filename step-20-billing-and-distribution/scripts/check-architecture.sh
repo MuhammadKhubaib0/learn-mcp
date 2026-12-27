@@ -67,9 +67,11 @@ expect_none "rule 1: only src/db.ts imports the database driver (pg)" \
   "$(hits "from ['\"]pg['\"]|require\\(['\"]pg['\"]\\)" src | outside src/db.ts)"
 expect_none "rule 1: only src/db.ts sets the tenant (app.tenant_id)" \
   "$(hits 'app\.tenant_id' src | outside src/db.ts)"
-expect_none "rule 1: inTenantTransaction( only in db, router, audit, event-delivery, imports-consumer, report-workflow" \
+expect_none "rule 1: inTenantTransaction( only in db, router, audit, event-delivery, imports-consumer, report-workflow, billing" \
   "$(hits 'inTenantTransaction\(' src | grep -v 'export async function inTenantTransaction' \
-     | outside src/db.ts src/router.ts src/audit.ts src/event-delivery.ts src/imports-consumer.ts src/report-workflow.ts)"
+     | outside src/db.ts src/router.ts src/audit.ts src/event-delivery.ts src/imports-consumer.ts src/report-workflow.ts src/billing.ts)"
+expect_none "rule 1: the read with no company set, companyForCheckoutSession(, only in billing.ts" \
+  "$(hits 'companyForCheckoutSession\(' src | grep -v 'export async function companyForCheckoutSession' | outside src/billing.ts)"
 
 # --- Rule 2: Durable Object names from the verified company -------------------
 expect_none "rule 2: getByName( only in user-state.ts and company-events.ts" \
@@ -129,6 +131,8 @@ expect_none "rule 9: BETTER_AUTH_SECRET is read only in src/auth.ts" \
   "$(hits 'BETTER_AUTH_SECRET' src | outside src/auth.ts)"
 expect_none "rule 9: REQUEST_STATE_SECRET is read only in src/confirm.ts" \
   "$(hits 'REQUEST_STATE_SECRET' src | outside src/confirm.ts)"
+expect_none "rule 9: the two Stripe secrets are read only in src/stripe.ts" \
+  "$(hits 'STRIPE_(SECRET_KEY|WEBHOOK_SECRET)' src | outside src/stripe.ts)"
 # env[...] and a cast first, (env as ...)[...], are both computed reads. Two
 # exact lines are allowed (ARCHITECTURE.md rule 9 says why each is safe).
 expect_none "rule 9: env is read by a computed name only at the two named lines (index.ts env[binding], router.ts catalog lookup)" \
