@@ -98,6 +98,10 @@ export default defineConfig({
 			// Step 16: seals confirmation requestState and fallback tokens
 			// (src/confirm.ts, HMAC-SHA256). Set it the same way as BETTER_AUTH_SECRET.
 			REQUEST_STATE_SECRET: bindings.secret(),
+			// Step 20, test mode only: the API key and the webhook's signing secret
+			// (src/stripe.ts). Set the same way.
+			STRIPE_SECRET_KEY: bindings.secret(),
+			STRIPE_WEBHOOK_SECRET: bindings.secret(),
 
 			// Sign-in data only (Better Auth). Migrations: `--dir migrations` on
 			// `cf d1 migrations apply`, in the auth:migrate scripts.

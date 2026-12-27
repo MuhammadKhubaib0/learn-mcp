@@ -119,7 +119,7 @@ jobs:
             echo "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgres://stockroom_app:ci-only-connector@localhost:5432/stockroom_enterprise"
           } > .dev.vars
 
-      # 0001 to 0019 on both databases, as neondb_owner, then --status to show
+      # Every migration on both databases, as neondb_owner, then --status to show
       # every file is recorded in both.
       - name: Migrate both databases
         run: |

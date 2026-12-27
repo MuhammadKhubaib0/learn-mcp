@@ -37,12 +37,13 @@ const STYLE = `
   @media (prefers-color-scheme: dark) { body { background: #161616; color: #eee; } .muted { color: #aaa; } }
 `;
 
-function page(title: string, body: string, script: string): Response {
+function page(title: string, body: string, script: string, status = 200): Response {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Stockroom</title><style>${STYLE}</style></head>
 <body>${body}<script>${script}</script></body></html>`;
   return new Response(html, {
+    status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       // Never cached: the query holds a one-time signed request.
@@ -242,4 +243,70 @@ export function acceptInvitationPage(): Response {
   });
   load();`,
   );
+}
+
+// ---- Upgrading (step 20) -----------------------------------------------------------
+
+export type UpgradeView =
+  | { kind: "offer"; name: string; cents: number; calls: number; current: string }
+  | { kind: "sign-in"; message: string }
+  | { kind: "refused"; message: string };
+
+/** /upgrade. Every value on it is ours (the plans table or a fixed sentence), never typed by a user. */
+export function upgradePage(view: UpgradeView, status: number): Response {
+  if (view.kind === "refused") return page("Upgrade", `<h1>Upgrade your plan</h1><p class="error" role="alert">${view.message}</p>`, "", status);
+  if (view.kind === "sign-in") {
+    return page(
+      "Upgrade",
+      `<h1>Upgrade your plan</h1>
+<p class="muted">${view.message}</p>
+<form id="form">
+  <label>Email <input id="email" type="email" autocomplete="email" required></label>
+  <label>Password <input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+  <button type="submit">Sign in</button>
+</form>
+<p id="message" class="error" role="alert"></p>`,
+      `
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch("/api/auth/sign-in/email", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: document.getElementById("email").value, password: document.getElementById("password").value }),
+    });
+    if (res.ok) { location.reload(); return; }
+    const data = await res.json().catch(() => ({}));
+    document.getElementById("message").textContent = data.message || "Sign-in failed.";
+  });`,
+      status,
+    );
+  }
+  return page(
+    "Upgrade",
+    `<h1>Upgrade to ${view.name}</h1>
+<p><strong>$${view.cents / 100}</strong> a month for your whole company, with ${view.calls.toLocaleString("en-US")} tool calls a month.</p>
+<p class="muted">Your company is on the ${view.current} plan now. You pay on Stripe's page. This is a test: use Stripe's test card, never a real one.</p>
+<button id="pay">Continue to payment</button>
+<p id="message" class="error" role="alert"></p>`,
+    `
+  const button = document.getElementById("pay");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    const res = await fetch("/upgrade", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ link: new URLSearchParams(location.search).get("link") }),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (res && res.ok && data.url) { location.href = data.url; return; }
+    document.getElementById("message").textContent = data.message || "Something went wrong. Nothing was charged. Try again.";
+    button.disabled = false;
+  });`,
+    status,
+  );
+}
+
+/** Where Stripe sends the person afterwards. Neither page changes anything: only the webhook does. */
+export function billingResultPage(paid: boolean): Response {
+  return paid
+    ? page("Payment sent", "<h1>Thank you</h1><p>Your plan changes when Stripe confirms the payment, usually within a minute. You can close this tab and go back to the chat.</p>", "")
+    : page("Payment cancelled", "<h1>Nothing was charged</h1><p>Your plan hasn't changed. You can close this tab and go back to the chat.</p>", "");
 }

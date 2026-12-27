@@ -34,7 +34,9 @@
 
 import { env } from "cloudflare:workers";
 import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired } from "@modelcontextprotocol/server";
+import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
+import { PAID_PLANS } from "./billing-rules";
 import { type TenantContext, tenantOf } from "./tenant";
 import { userState } from "./user-state";
 
@@ -51,6 +53,30 @@ function requireStateSecret(secret: string | undefined): string {
   return secret;
 }
 const STATE_KEY = requireStateSecret((env as { REQUEST_STATE_SECRET?: string }).REQUEST_STATE_SECRET);
+
+// ---- Upgrade links (step 20) ---------------------------------------------------
+// Sealed here because only this file reads REQUEST_STATE_SECRET. They get a key of
+// their own, derived from it, so a link can never pass as a confirmation or the
+// other way round. Signed, not encrypted: the IDs inside are not secret.
+const UPGRADE_LINK_MINUTES = 30;
+const UpgradeSchema = z.object({ orgId: z.string().min(1), userId: z.string().min(1), plan: z.enum(PAID_PLANS) });
+export type UpgradeRequest = z.infer<typeof UpgradeSchema>;
+const upgradeKey = async () => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`upgrade-link:${STATE_KEY}`)));
+
+/** Seals who may buy which plan for which company, for 30 minutes. */
+export async function sealUpgradeLink(request: UpgradeRequest): Promise<string> {
+  return new SignJWT({ ...request }).setProtectedHeader({ alg: "HS256" }).setExpirationTime(`${UPGRADE_LINK_MINUTES}m`).sign(await upgradeKey());
+}
+
+/** What a link was sealed for, or null if it was changed, made up or has expired. */
+export async function openUpgradeLink(link: string): Promise<UpgradeRequest | null> {
+  try {
+    const { payload } = await jwtVerify(link, await upgradeKey(), { algorithms: ["HS256"], requiredClaims: ["exp"] });
+    return UpgradeSchema.parse(payload);
+  } catch {
+    return null;
+  }
+}
 
 /** What the seal carries. Signed, readable by whoever holds it: nothing secret. */
 export type ConfirmPayload = {

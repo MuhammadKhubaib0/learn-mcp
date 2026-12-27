@@ -31,6 +31,9 @@
 //    the request's tenant context (company and user from the token, current
 //    role from D1, tier), and it rides into the tools as this request's
 //    authInfo (handler.fetch), never through shared state.
+//    /upgrade, /billing/* and /stripe/webhook (step 20, src/billing.ts) are how a
+//    company pays, outside the chat. The webhook takes no token: Stripe's
+//    signature is its proof.
 // 7. CORS preflights (OPTIONS) carry no token by design and run no tools, so
 //    they go straight to the MCP handler, which answers them.
 
@@ -42,9 +45,10 @@ import { MCP_RESOURCE, auth } from "./auth";
 import { resolveTenant, toAuthInfo } from "./tenant";
 import { checkScopes, scopeMode } from "./scopes";
 import { ORG_CLAIM } from "./auth-options";
-import { acceptInvitationPage, consentPage, selectCompanyPage, signInPage } from "./pages";
+import { acceptInvitationPage, billingResultPage, consentPage, selectCompanyPage, signInPage } from "./pages";
 import { createServer } from "./server";
 import { consumeImports } from "./imports-consumer";
+import { handleStripeWebhook, handleUpgradePage, handleUpgradeStart } from "./billing";
 // The Durable Object class must be exported from the Worker's main module (step 11).
 export { UserState } from "./user-state";
 // So is the Workflow class (step 13): the SALES_REPORT binding runs it.
@@ -135,6 +139,12 @@ const worker: ExportedHandler<Env> = {
     if (request.method === "GET" && url.pathname === "/consent") return consentPage();
     if (request.method === "GET" && url.pathname === "/select-company") return selectCompanyPage();
     if (request.method === "GET" && url.pathname === "/accept-invitation") return acceptInvitationPage();
+
+    if (url.pathname === "/upgrade" && request.method === "GET") return handleUpgradePage(request);
+    if (url.pathname === "/upgrade" && request.method === "POST") return handleUpgradeStart(request);
+    if (request.method === "GET" && url.pathname === "/billing/done") return billingResultPage(true);
+    if (request.method === "GET" && url.pathname === "/billing/cancelled") return billingResultPage(false);
+    if (request.method === "POST" && url.pathname === "/stripe/webhook") return handleStripeWebhook(request);
 
     if (url.pathname === "/mcp") {
       if (request.method === "OPTIONS") return handler(request, env, ctx);

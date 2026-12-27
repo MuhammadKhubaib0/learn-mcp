@@ -52,3 +52,10 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql:/
 # dashboard's account overview.
 WORKERS_AI_API_TOKEN=replace-me-with-a-workers-ai-read-token
 WORKERS_AI_ACCOUNT_ID=0123456789abcdef0123456789abcdef
+
+# STRIPE (step 20), test mode only: a live key is refused. Put these two lines in a
+# separate git-ignored file, .dev.vars.stripe. scripts/stripe-setup.ts reads the key
+# and writes the webhook secret there; you then set both on the Worker yourself
+# with `npx cf workers secrets update`. Add them to .dev.vars only to run billing locally.
+STRIPE_SECRET_KEY=sk_test_replace-me
+STRIPE_WEBHOOK_SECRET=whsec_replace-me

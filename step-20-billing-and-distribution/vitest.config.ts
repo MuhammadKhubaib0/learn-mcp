@@ -69,6 +69,9 @@ export default defineConfig({
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-real-0123456789",
           // Step 16: a test-only key for sealing confirmations (src/confirm.ts).
           REQUEST_STATE_SECRET: "test-only-request-state-key-not-used-anywhere-real-0123",
+          // Step 20: made-up Stripe values. No test reaches Stripe.
+          STRIPE_SECRET_KEY: "sk_test_not-a-real-key",
+          STRIPE_WEBHOOK_SECRET: "whsec_test-only-not-a-real-secret",
           BETTER_AUTH_URL: "http://localhost:8787",
           // The deterministic, offline test embedder (src/embed-core.ts).
           EMBEDDINGS: "test",

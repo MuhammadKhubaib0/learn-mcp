@@ -9,7 +9,7 @@ const e = env as unknown as Record<string, string | undefined>;
 const passwordOf = (u?: string) => { try { return u ? decodeURIComponent(new URL(u).password) : ""; } catch { return ""; } };
 /** The real secret values this test environment holds. Any of them in output is a leak. */
 const SECRETS = [
-  e.BETTER_AUTH_SECRET, e.REQUEST_STATE_SECRET,
+  e.BETTER_AUTH_SECRET, e.REQUEST_STATE_SECRET, e.STRIPE_SECRET_KEY, e.STRIPE_WEBHOOK_SECRET,
   passwordOf(e.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE), passwordOf(e.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE),
   passwordOf(e.MIGRATION_DATABASE_URL), passwordOf(e.ENTERPRISE_MIGRATION_DATABASE_URL),
 ].filter((s): s is string => typeof s === "string" && s.length >= 12);
@@ -18,6 +18,7 @@ const PATTERNS = [
   // a connection string with a real-looking password (placeholders such as pw, none or PASSWORD aren't)
   /postgres(ql)?:\/\/[^:\s/]+:(?!(pw|none|PASSWORD|password)@)[^@\s]+@/i,
   /\bwhsec_[A-Za-z0-9+/=]{20,}/,             // a webhook secret
+  /\b(sk|rk|rkcs)_(test|live)_[A-Za-z0-9]{16,}/, // a Stripe API key (step 20)
   /\bBearer\s+[A-Za-z0-9._-]{20,}/,          // an access token
   /(secret|password|api[_-]?key)["']?\s*[:=]\s*["']?[A-Za-z0-9+/_=-]{24,}/i, // a key=value secret
 ];
@@ -38,7 +39,7 @@ describe("secrets in the code (static)", () => {
     for (const [file, text] of Object.entries(files)) {
       if (file.endsWith(".generated.ts")) continue;
       // vitest.config.ts holds the TEST-ONLY auth and sealing keys on purpose (never used anywhere real).
-      const testOnly = file.endsWith("vitest.config.ts") ? [e.BETTER_AUTH_SECRET, e.REQUEST_STATE_SECRET] : [];
+      const testOnly = file.endsWith("vitest.config.ts") ? [e.BETTER_AUTH_SECRET, e.REQUEST_STATE_SECRET, e.STRIPE_SECRET_KEY, e.STRIPE_WEBHOOK_SECRET] : [];
       let scanned = text.replaceAll(PUBLIC_EXAMPLE, "");
       for (const t of testOnly) if (t) scanned = scanned.replaceAll(t, "");
       for (const leak of leaksIn(scanned)) {

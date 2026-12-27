@@ -46,7 +46,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
       from (${ALL_TABLES}) tables order by t`);
     const can = (right: "s" | "i" | "u" | "d") => rows.filter((r) => r[right]).map((r) => r.t);
     expect(can("s")).toEqual([
-      "public.audit_log", "public.categories", "public.company_playbooks", "public.company_settings", "public.customers", "public.event_outbox", "public.import_rows", "public.imports", "public.order_items", "public.orders", "public.policy_documents", "public.policy_passages", "public.products", "public.sales_reports", "public.tenants", "staging.flat_sales",
+      "public.audit_log", "public.categories", "public.company_plans", "public.company_playbooks", "public.company_settings", "public.customers", "public.event_outbox", "public.import_rows", "public.imports", "public.order_items", "public.orders", "public.plans", "public.policy_documents", "public.policy_passages", "public.products", "public.sales_reports", "public.tenants", "staging.flat_sales",
     ]);
     // tenants (migration 0009) is read-only: the catalog is changed by the operator, never by a tool call.
     // company_settings (migration 0010) and company_playbooks (migration 0013, step 10): a company's
@@ -112,7 +112,8 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
     // company playbooks (0013, step 10), imports and import_rows (0014, step 12), sales_reports (0015, step 13)
     // and event_outbox (0017, step 15).
     // ...and audit_log (0019, step 16).
-    expect(rows.length).toBe(20);
+    // ...and company_plans, checkout_sessions and stripe_events (0020, step 20).
+    expect(rows.length).toBe(23);
     expect(rows.filter((r) => !r.relrowsecurity || !r.relforcerowsecurity).map((r) => r.t)).toEqual([]);
   });
 
@@ -132,9 +133,16 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
       const restrictive = t === "public.audit_log"
         ? [{ name: "delete_only_old", permissive: "RESTRICTIVE", roles: "{public}", cmd: "DELETE", qual: "(at < (now() - '90 days'::interval))", with_check: null }]
         : [];
+      // checkout_sessions (0020) has a second permissive policy, for one role only: the
+      // owner of the webhook's lookup function, which stockroom_app can't switch to
+      // (billing-live.test.ts tests 13 and 14).
+      const lookup = t === "public.checkout_sessions"
+        ? [{ name: "webhook_lookup", permissive: "PERMISSIVE", roles: "{stockroom_checkout_lookup}", cmd: "SELECT", qual: "true", with_check: null }]
+        : [];
       expect([...policies].sort((a, b) => a.name.localeCompare(b.name)), t).toEqual([
         ...restrictive,
         { name: "tenant_isolation", permissive: "PERMISSIVE", roles: "{public}", cmd: "ALL", qual: RULE, with_check: RULE },
+        ...lookup,
       ]);
     }
   });

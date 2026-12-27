@@ -131,6 +131,30 @@ export function forTenant<T>(
 }
 
 /**
+ * Step 20: which company started a Stripe Checkout session, or null. The one read
+ * with no company set, because a webhook has no signed-in user to take it from.
+ * It can only call company_for_checkout_session (migration 0020), which returns
+ * that one company ID. The caller then uses inTenantTransaction with it.
+ */
+export async function companyForCheckoutSession(databaseUrl: string | undefined, sessionId: string): Promise<string | null> {
+  if (!databaseUrl) throw new DatabaseError("The business database is not configured.");
+  const { client, close } = await connect(databaseUrl, "stripe-webhook");
+  try {
+    await client.query("BEGIN READ ONLY");
+    await client.query("SELECT set_config('statement_timeout', $1, true)", [STATEMENT_TIMEOUT]);
+    await client.query("SET LOCAL ROLE stockroom_billing");
+    const { rows } = await client.query<{ org_id: string | null }>("SELECT public.company_for_checkout_session($1) AS org_id", [sessionId]);
+    await client.query("COMMIT");
+    return rows[0]?.org_id ?? null;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    await close();
+  }
+}
+
+/**
  * The mechanism under forTenant: runs `work` in ONE transaction for ONE
  * company. Tools never call it directly (they have no company to pass); the
  * tests and the data matrix do, to act as a chosen company.

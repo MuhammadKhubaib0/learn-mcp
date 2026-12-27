@@ -37,4 +37,46 @@
 
 **Checks on the copy:** typecheck clean; architecture check passed; retrieval question set passed (test embedder); offline tests 20 files, 100 passed, 52 skipped. The skipped tests need a database.
 
-**Database tests:** I started the full suite on my computer against the `step-20-dev` branches and stopped it before it finished, so there is no local result for it. The test evidence for this copy is CI (`.github/workflows/step-20-checks.yml`), which runs every test against its own throwaway Postgres and fails if any test is skipped. CI result: to be added after the first push. The stopped run may have left test companies on the `step-20-dev` branches. The deployed `step-20` branches weren't used.
+**Database tests:** I started the full suite on my computer against the `step-20-dev` branches and stopped it before it finished, so there is no local result for it. The test evidence for this copy is CI (`.github/workflows/step-20-checks.yml`), which runs every test against its own throwaway Postgres and fails if any test is skipped. CI result: run #1 on `7b8f7b2` is green, `offline` and `database` (28 December). The stopped run may have left test companies on the `step-20-dev` branches. The deployed `step-20` branches weren't used.
+
+## Prompt 2: the plans (approved by me on 28 December)
+
+| Plan | Price a month, per company | Tool calls a month | Stripe fees | Worst hosting cost | Left |
+| --- | --- | --- | --- | --- | --- |
+| Free | $0 | 100 | $0 | $0.22 | -$0.22 |
+| Pro | $19 | 2,000 | $0.98 | $4.44 | $13.58 |
+| Team | $49 | 10,000 | $2.06 | $19.47 | $27.47 |
+
+**What 1,000 calls cost,** once on paid hosting: at worst $2.21 for Neon, when every call wakes the database for 5 minutes (0.25 CU at $0.106 a CU-hour, [Neon plans](https://neon.com/docs/introduction/plans)); $0.22 when 10 calls come close together; and about $0.01 for Cloudflare beyond the included amounts ([Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)). A database that never sleeps costs at most $19.35 a month. Stripe's fees are its US rates, [2.9% + 30¢](https://stripe.com/pricing) plus 0.7% for Billing; foreign cards may cost more.
+
+**Said plainly:** hosting costs $0 today, but the free hosting plans can't carry real customers. Cloudflare Free allows 10 ms of CPU a request and this server averaged about 34 to 61 ms (steps 11 to 17); Neon Free allows about 400 awake hours a month, shared by every company on the shared database. Selling needs Workers Paid ($5 a month) and Neon Launch. Fixed costs are then at most about $24.35 a month, which two Pro companies or one Team company cover. A dedicated database adds up to $19.35, so it should only be offered on Team.
+
+**My decisions:**
+1. Prices and limits as in the table. A report of 12 months or more counts as 20 calls and asks first. That is a pricing choice, not cost recovery: its real cost is about 1 or 2 calls.
+2. At the limit, `get_my_plan`, upgrading, `whoami`, the report and import status tools and `remove_member` still work.
+3. A failed renewal gets 7 days' grace, then Free.
+
+**Also part of the plan:** no plan row means Free. Months start at 00:00 UTC on the 1st (05:00 in Karachi). An upgrade applies at once and keeps the calls already used. A cancelled plan runs until the paid period ends.
+
+## Prompt 3: Stripe (28 December, built and tested without a real Stripe account)
+
+**How a payment works:**
+1. A sealed link, valid for 30 minutes, opens `/upgrade`. The same person must be signed in there and still be an admin of that company.
+2. Their click creates a Checkout session on the server. Its ID is recorded against the company before anyone gets Stripe's address. No company is put in Stripe's metadata.
+3. Stripe calls `/stripe/webhook`. A missing, wrong or over 5 minutes old signature gets 400.
+4. One database function turns the session ID into its company, and returns nothing else. From there on, everything runs as that company.
+5. The event only says "look again": the plan is set from the subscription as Stripe has it now. Each event is processed once, and one older than the last applied change is ignored.
+
+The link has no button in the chat yet: the upgrade tool, usage counting and `get_my_plan` are prompt 4.
+
+**Choices worth explaining:**
+- **No Stripe library in the server.** It needs four small requests and one signature check. Loading the library made Vitest's workers exit, so the server uses `fetch` and the built-in crypto. A test checks a signature made by Stripe's own library. The setup script still uses the library.
+- **Test mode only.** A live key is refused.
+- **Nobody pays twice.** A company has one open payment page at a time, and a company with a subscription can't start a second one. So moving between Pro and Team isn't self-service yet.
+- **A failed renewal** keeps the plan for 7 days from the start of the unpaid period.
+
+**Migration 0020** adds four tables, two roles that can't log in, and the lookup function. The sales tools' role can read its own company's plan and can't change it.
+
+**Checks before migration 0020 touched any Neon branch:** typecheck clean; architecture check passed; offline tests 21 files, 122 passed, 52 skipped (they need a database). The 14 billing tests that need a database, and the role, audit and router tests, passed on a throwaway Postgres 18.7 on my computer. Three rules were broken on purpose (older events, repeated events, the admin check) and the tests caught each one. The full suite runs in CI.
+
+**On Neon (28 December):** I approved migration 0020 and it was applied to the two `step-20-dev` branches only; the `step-20` branches are still at 0019. All 14 live billing tests passed there, in two runs: the first was cut off by a time limit after 12 passed, and the last 2 passed in a second run. `query-check.test.ts` (8) and `connector-role.test.ts` (9) passed too. The cut-off run couldn't clean up, so it left billing rows for 10 test companies on the shared `step-20-dev` branch.
