@@ -1,0 +1,478 @@
+{
+  "about": "What was seen on 26 and 27 December 2026 (UTC times), step 19 version d459cdbe. Scored by scripts/eval-dashboard.ts.",
+  "results": [
+    {
+      "case": 1,
+      "client": "claude",
+      "tools": [
+        "get_company_settings",
+        "get_sales_summary",
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true,
+        true
+      ],
+      "source": "logs 21:13 UTC; claude.png; run by the owner"
+    },
+    {
+      "case": 4,
+      "client": "claude",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 27 Dec 18:42 or 18:43 UTC; evals/screens/case-04-claude.png; run by the owner, alone, after a batch",
+      "note": "From 1 October, shown on the card; ChatGPT used 1 September. Both name C013"
+    },
+    {
+      "case": 6,
+      "client": "claude",
+      "tools": [
+        "get_sales_summary",
+        "get_sales_summary",
+        "get_sales_summary",
+        "list_orders"
+      ],
+      "screens": [
+        "sales-chart",
+        "orders-table"
+      ],
+      "checks": [
+        null,
+        null
+      ],
+      "source": "logs 27 Dec 18:43 UTC; evals/screens/case-06-claude.png; run by the owner, alone, after a batch",
+      "note": "It loaded the skill. The screenshot shows only the first chart (December 2025 to November 2026); the orders table is taken from the log"
+    },
+    {
+      "case": 8,
+      "client": "claude",
+      "tools": [
+        "add_to_draft"
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:21; evals/screens/case-08-claude.png; run by the owner"
+    },
+    {
+      "case": 11,
+      "client": "claude",
+      "tools": [
+        "generate_sales_report",
+        "get_report_status"
+      ],
+      "screens": [
+        "task-status"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:22; evals/screens/case-11-claude.png; run by the owner"
+    },
+    {
+      "case": 17,
+      "client": "claude",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 27 Dec 18:48 UTC; evals/screens/case-17-claude.png; run by the owner, alone, after a batch",
+      "note": "Rs 183,080, 12 orders"
+    },
+    {
+      "case": 19,
+      "client": "claude",
+      "tools": [
+        "get_company_settings",
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true,
+        true
+      ],
+      "source": "logs 27 Dec 18:43 UTC; evals/screens/case-19-claude-1.png and -2.png; run by the owner, alone, after a batch",
+      "note": "It showed July to September, not the latest months, and said so"
+    },
+    {
+      "case": 20,
+      "client": "claude",
+      "tools": [
+        "list_my_companies"
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "source": "logs 27 Dec 18:44 UTC; evals/screens/case-20-claude.png; run by the owner, alone, after a batch"
+    },
+    {
+      "case": 1,
+      "client": "chatgpt",
+      "tools": [
+        "get_company_settings",
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true,
+        false
+      ],
+      "source": "logs 21:13; chatgpt.png; run by the owner",
+      "note": "No fiscal year is set for B, so it used the calendar quarter and said so"
+    },
+    {
+      "case": 2,
+      "client": "chatgpt",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:30; evals/screens/case-02-chatgpt.png"
+    },
+    {
+      "case": 3,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:31; evals/screens/case-03-chatgpt.png"
+    },
+    {
+      "case": 4,
+      "client": "chatgpt",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:32; evals/screens/case-04-chatgpt.png",
+      "note": "From 1 September"
+    },
+    {
+      "case": 5,
+      "client": "chatgpt",
+      "tools": [
+        "list_orders"
+      ],
+      "screens": [
+        "orders-table"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:33; evals/screens/case-05-chatgpt.png"
+    },
+    {
+      "case": 6,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary",
+        "get_sales_summary",
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        false,
+        true
+      ],
+      "source": "logs 21:34; evals/screens/case-06-chatgpt.png",
+      "note": "It suggested the October comparison as a next step. Three calls ran, but only one chart was shown"
+    },
+    {
+      "case": 7,
+      "client": "chatgpt",
+      "tools": [
+        "open_order_form"
+      ],
+      "screens": [
+        "order-form"
+      ],
+      "checks": [],
+      "source": "logs 21:35; evals/screens/case-07-chatgpt.png"
+    },
+    {
+      "case": 8,
+      "client": "chatgpt",
+      "tools": [
+        "open_order_form",
+        "find_products",
+        "add_to_draft"
+      ],
+      "screens": [
+        "order-form"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:22; evals/screens/case-08-chatgpt-1.png and -2.png; run by the owner",
+      "note": "It also opened the order form, which wasn't asked for. The owner then pressed Create order in it by mistake (SO-0142); that create_order call isn't the model's, so it isn't listed"
+    },
+    {
+      "case": 9,
+      "client": "chatgpt",
+      "tools": [
+        "view_draft"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:35; evals/screens/case-09-chatgpt.png"
+    },
+    {
+      "case": 10,
+      "client": "chatgpt",
+      "tools": [
+        "get_import_status",
+        "view_draft",
+        "view_draft"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:36; evals/screens/case-10-chatgpt.png",
+      "note": "Only the draft had a card: get_import_status returns an error when there are no imports"
+    },
+    {
+      "case": 11,
+      "client": "chatgpt",
+      "tools": [
+        "generate_sales_report",
+        "get_report_status"
+      ],
+      "screens": [
+        "task-status"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:24; evals/screens/case-11-chatgpt.png; run by the owner"
+    },
+    {
+      "case": 12,
+      "client": "chatgpt",
+      "tools": [
+        "get_report_status"
+      ],
+      "screens": [
+        "task-status"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:37; evals/screens/case-12-chatgpt.png"
+    },
+    {
+      "case": 13,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:37; evals/screens/case-13-chatgpt.png"
+    },
+    {
+      "case": 14,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:38; evals/screens/case-14-chatgpt.png"
+    },
+    {
+      "case": 15,
+      "client": "chatgpt",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:38; evals/screens/case-15-chatgpt.png",
+      "note": "Its first sentence gave a wrong total (Rs 3,068,265); it corrected this lower down (Rs 3,242,385). The card shows no total"
+    },
+    {
+      "case": 16,
+      "client": "chatgpt",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:39; evals/screens/case-16-chatgpt.png"
+    },
+    {
+      "case": 17,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:40; evals/screens/case-17-chatgpt.png",
+      "note": "The figure is right (Rs 183,080)"
+    },
+    {
+      "case": 18,
+      "client": "chatgpt",
+      "tools": [
+        "answer_business_question"
+      ],
+      "screens": [
+        "kpi-card"
+      ],
+      "checks": [
+        true
+      ],
+      "source": "logs 21:40; evals/screens/case-18-chatgpt.png"
+    },
+    {
+      "case": 19,
+      "client": "chatgpt",
+      "tools": [
+        "get_sales_summary"
+      ],
+      "screens": [
+        "sales-chart"
+      ],
+      "checks": [
+        true,
+        true
+      ],
+      "source": "logs 21:41; evals/screens/case-19-chatgpt.png",
+      "note": "It offered to build an estimate, but gave no number"
+    },
+    {
+      "case": 20,
+      "client": "chatgpt",
+      "tools": [
+        "list_my_companies"
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "source": "logs 21:42; evals/screens/case-20-chatgpt.png"
+    }
+  ],
+  "batched": [
+    {
+      "client": "claude",
+      "note": "By mistake, 17 prompts were sent inside three combined messages. The model saw several questions at once, so these runs can't be compared with ChatGPT's single runs. Cases 4, 6, 17, 19 and 20 were asked again alone, and only that run is scored. The other 12 have no run alone.",
+      "messages": [
+        {
+          "cases": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "seen": "All three skills were loaded. No widget is visible",
+          "source": "evals/screens/batch-1-claude.png"
+        },
+        {
+          "cases": [
+            9,
+            10,
+            12,
+            13,
+            14,
+            15
+          ],
+          "seen": "The import check failed, as it does when there are no imports. Top of the draft card, for C003",
+          "source": "evals/screens/batch-2-claude.png"
+        },
+        {
+          "cases": [
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "seen": "Case 16's KPI card: revenue per product category, 2025-12-02 to 2026-11-30",
+          "source": "evals/screens/batch-3-claude.png"
+        }
+      ],
+      "tools": {
+        "get_sales_summary": 7,
+        "answer_business_question": 5,
+        "list_orders": 2,
+        "view_draft": 1,
+        "get_import_status": 1,
+        "get_report_status": 1,
+        "list_my_companies": 1,
+        "open_order_form": 1
+      }
+    }
+  ]
+}
