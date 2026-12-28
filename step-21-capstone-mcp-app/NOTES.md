@@ -1,0 +1,198 @@
+# Step 21 notes: the capstone, Stockroom Inventory
+
+Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-mcp.workers.dev/mcp
+Defence video: TO FILL IN
+Demo video: TO FILL IN
+
+**Status:** design approved on 29 December 2026 (README prompt 2). No Stockroom Inventory code is written yet: this folder still holds step 20's sales code.
+
+> **Don't deploy from this folder before prompt 3 is done.** Its config still names step 20's live sign-in database, KV and Hyperdrive.
+
+## The product in one sentence
+
+Staff record goods in and out, one line at a time. Each week the manager reviews what is running low, prepares orders and approves them.
+
+## Working assumptions about the client
+
+**These are my own answers, not a client's.** I played Stockroom when Claude interviewed me on 29 December. A friend will play the client later, and `CLIENT.md` will record what they really say. If their answer differs from a row here, we review the design, the extras included, and record the change.
+
+| Question | My assumption | What it decides |
+| --- | --- | --- |
+| Main problem | Items run out | The reorder review is the main feature |
+| Finding out | A fixed weekly review | A skill, not alerts |
+| Review rules | Same steps, own notes per company | One shared skill plus company notes |
+| Approval | A manager says yes, no reminders | A status in the database, not a Workflow |
+| Stock changes | One at a time | No file import |
+| Supplier facts | A few numbers | Table columns, not document search |
+| Making an order | In one go | One form, no saved draft |
+| Selling | By a person, invoiced | No online billing |
+| Special rules | None | Shared database, normal sign-in |
+| Month end | Total value now | A number on the dashboard |
+| New staff | Don't know what to ask | Starter prompts |
+| Places | One | One stock number per product |
+| Staff rights | Record and prepare | Managers correct, approve and edit |
+
+## Companies and roles
+
+- The company comes only from the verified sign-in, never from a tool input. Membership and role are checked again on every request.
+- **Staff** (`member`): see stock, record goods in, out or damaged, enter first counts, and prepare orders.
+- **Manager** (`admin`): also corrects stock, approves orders, edits products and suppliers, and manages people and settings.
+
+## Neon tables (10)
+
+Every table has `org_id` in its key and forced row-level security. Sign-in data stays in D1.
+
+| Table | Holds |
+| --- | --- |
+| `company_settings` | Currency, time zone, the company's own review notes |
+| `products` | Code, name, unit, reorder level, target level |
+| `product_other_names` | One row per nickname or Urdu name of a product |
+| `suppliers` | Name, delivery days, smallest order |
+| `product_suppliers` | Pack size and price for each product and supplier pair, and which supplier is preferred |
+| `purchase_orders` | Supplier, status (waiting, approved, cancelled), who prepared and who decided |
+| `purchase_order_lines` | Product, quantity, and the price at that time |
+| `stock_movements` | Every change: opening, in, out, damaged or correction. Rows are only added |
+| `used_confirmations` | Makes each confirmation work only once |
+| `audit_log` | Who did what |
+
+- **Stock is never stored.** It is always the sum of the movements. The product is locked while one is added, so two people can't take the last box.
+- **"Received" is never stored.** It comes from the deliveries recorded against the order.
+- **Other names have their own table, to keep the schema in 3NF.** A column holding several names would break first normal form. Each row has `org_id`, the product and one name. Its foreign key is `(org_id, product)`, so a name can only point to a product in the same company.
+
+## Tools (21)
+
+None reaches outside our system (`openWorldHint: false`). "Asks" means a confirmation form in Claude, or a two-step confirmation in ChatGPT.
+
+| Tool | Who | Annotation | Asks | Screen |
+| --- | --- | --- | --- | --- |
+| `get_started` | All | Read-only | | |
+| `list_stock` | All | Read-only | | Stock table |
+| `get_product` | All | Read-only | | |
+| `list_suppliers` | All | Read-only | | |
+| `review_reorders` | All | Read-only | | Reorder form |
+| `list_purchase_orders` | All | Read-only | | |
+| `get_purchase_order` | All | Read-only | | Purchase-order card |
+| `get_stock_dashboard` | All | Read-only | | KPI dashboard |
+| `list_company_members` | Manager | Read-only | | |
+| `get_audit_log` | Manager | Read-only | | |
+| `record_movement` | All | Write, idempotent | | |
+| `create_purchase_order` | All | Write, idempotent | | |
+| `correct_stock` | Manager | Destructive | Yes | |
+| `save_product` | Manager | Destructive | When changing one | |
+| `save_supplier` | Manager | Destructive | When changing one | |
+| `save_supplier_price` | Manager | Destructive | When changing one | |
+| `approve_purchase_order` | Manager | Destructive | Yes | |
+| `cancel_purchase_order` | Staff: own waiting orders. Manager: all | Destructive | Yes | |
+| `update_company_settings` | Manager | Destructive | Yes | |
+| `invite_member` | Manager | Write | Yes | |
+| `remove_member` | Manager | Destructive | Yes | |
+
+- **How much to order is worked out by the server, not the AI:** target level, minus stock, minus what is already on order, rounded up to full packs. It warns when an order is below the supplier's smallest order.
+- **Approving doesn't contact the supplier.** The manager gets a clear order text to send themselves.
+
+## Five rules, in detail
+
+### 1. Repeated requests and real second deliveries (`record_movement`)
+
+- **Every call carries an `idempotency_key`,** a new one for each real event. It is unique within the company.
+- **Same key, same details:** a retry. The server returns the first movement and saves nothing.
+- **Same key, different details:** refused, and nothing is saved.
+- **New key, but it looks like a repeat:** a retry can arrive with a new key. So if the same product, type, quantity and purchase order was recorded in the last 10 minutes, the server saves nothing. It says when the first one was recorded and by whom, and asks if this is a second one.
+- **Two real deliveries are both kept.** If the person says yes, the tool is called again with `separate: true`, and the second is saved as its own row. After 10 minutes it is saved straight away, and the reply mentions the earlier one from that day.
+- **What this can't catch:** the same delivery reported again hours later by a colleague. It is saved, the reply points out the earlier one, and a manager can correct it.
+- **Tests:** a retry; a changed retry; a look-alike; a confirmed second delivery; two calls at the same moment.
+
+### 2. Opening stock
+
+- These shops keep stock in memory, so there is no old figure to trust. **The first number is a count of the shelf.**
+- **How:** the manager adds the product with `save_product`. Then anyone counts it and says, for example, "we have 24 boxes of tea". That is `record_movement` with the type `opening`.
+- **Once per product, and first.** Until then the product shows as "not counted yet", never as zero. Other movements are refused with a message to count it first, and the review lists it separately without suggesting an order. A count of zero is allowed.
+- **A wrong first count** is fixed by a manager with `correct_stock`, so both numbers stay visible.
+- **Advice for a new company:** start with the 20 products that sell most, a few in each message, and add the rest over the next days.
+- **Known limit:** each product takes one call to add and one to count. That is slow for hundreds of products. If the client has that many, we look at file import again.
+
+### 3. Product names
+
+- **A product matches only by its exact code, its exact name or one of its saved other names.** Capital letters, extra spaces and invisible characters are ignored.
+- **Other names are rows in `product_other_names`,** for nicknames, Roman Urdu and Urdu script, such as "cheeni" or "چینی" for sugar. A manager adds them with `save_product`.
+- **No match:** nothing is saved. The error lists up to five products with the closest spelling, with their codes, and asks which one. It asks even when only one is close.
+- **Nothing close:** a new Urdu word for "Sugar" isn't close in spelling, so the error says that nothing is close and asks for the usual name or code. It doesn't show an unrelated list.
+- **The same name can't belong to two products in one company.** Unique constraints cover this within `products` and within `product_other_names`. One constraint can't span two tables, so `save_product` also checks a new name against both, one save at a time per company. A clash is refused, and the error names the product that already has it. Tests: the same name twice in one company is refused; the same name in two companies is allowed.
+- **The AI might translate a word before it calls the tool.** The server can't see that. So the tool's description says to pass the person's own words, and every reply repeats the product's full name and code. An evaluation prompt tests this.
+- Supplier names follow the same rule, without other names.
+
+### 4. The invite link
+
+The server sends no email, so the manager passes the link on.
+
+- **It lasts 24 hours.** Inviting the same email again makes a new link and cancels the old one.
+- **It works once.** Accepting it and marking it used happen in one step, so two people can't both use it.
+- **Only for the invited email.** The account that accepts must have exactly that email. The page doesn't show which email was invited.
+- **It never appears in our logs.** The secret part comes after a `#`, which browsers don't send with the page request. The page then sends it in the request body. Our logs and audit log hold only the invitation's ID and role. The database holds only a hash of the secret, never the link.
+- **Known limit:** we don't verify emails. Someone who has the link and knows the invited email could join. The link is also visible in the manager's chat. That is why it is short-lived and works once, and why the manager can see and remove members.
+- **Tests:** expired, used twice, wrong email, replaced link, and a search of the logs for the secret.
+
+### 5. My three decisions
+
+1. A new colleague joins with the one-time link above.
+2. **Only managers see the total stock value.** Staff still see supplier prices, because they prepare orders.
+3. **Stock value uses today's price from the preferred supplier.** It isn't an accountant's valuation, and the screen says so.
+
+## Core rows
+
+| Core row | How we meet it | Reused from step 20, unless noted |
+| --- | --- | --- |
+| Server and tools | Workers, the tools above | `index.ts`, the `withTenant` wrapper, `errors.ts` |
+| Sign-in, companies | Better Auth and D1 | `auth.ts`, `auth-options.ts`, `members.ts`, `company-admin.ts` |
+| Tenant isolation | Row-level security, cross-tenant tests | `tenant.ts`, `db.ts`, `test/tenancy/` |
+| Business data | The tables above | Migration scripts and connector role. New migrations |
+| Screens | Four, chosen by the model | The shared widget library, `orders-table`, `order-form`, `kpi-card` |
+| Security | Threat model, confirmations, injection test on order and supplier notes | `scopes.ts`, `confirm.ts`, `audit.ts`, `SECURITY.md` |
+| Tests and logs | Tests, 25 evaluation prompts, `VERIFICATION.md` | `observe.ts`, architecture check, eval scripts. Verification method from step 18 |
+| Production | Staging and production, CI, rollback (README prompt 7) | Copied and adapted from step 18 |
+| Price | Flat monthly price, invoiced | The cost sums in step 20's notes |
+
+**Draft price:** $29 a month per company. By step 20's figures, paid hosting would cost at most about $24 a month in total, so the first customer roughly covers it. To be tested with the client.
+
+## The two extras
+
+| | Weekly review skill, with company notes | Starter prompts and reference data |
+| --- | --- | --- |
+| **Need** | The same review every week, plus each company's own rules | New staff don't know what to ask |
+| **Why not something simpler** | A tool gives numbers, but not the order of work or how to apply a company's notes. Server instructions are the same for every company | A printed list isn't in the chat, and doesn't match the person's role |
+| **What we build** | `weekly-reorder-review`, plus notes served only to that company | Four prompts (weekly stock check, record a delivery, enter our first stock count, prepare an order), plus the product list and supplier terms as resources |
+| **Running cost** | $0 today. Estimate on paid hosting: under $0.10 a month per company, at about 40 calls | $0 today, and almost nothing on paid hosting |
+| **Fallback** | `review_reorders` also returns the steps and the company's notes | `get_started` lists the same requests as plain text |
+
+**Client support, checked on 29 December:** the [official support table](https://modelcontextprotocol.io/extensions/client-matrix) lists skills as "Partial" in ChatGPT and has no entry for Claude. In my step 3 test, ChatGPT had no prompt or resource picker, so its users rely on `get_started`.
+
+## Extras left out
+
+- **Company sign-in (SSO):** no customer asks for it.
+- **Enterprise database:** no contract requires one.
+- **Search by meaning:** supplier facts are numbers, not documents.
+- **Workers KV:** settings are one small row, and a changed price must count at once.
+- **Durable Objects:** orders are made in one go, so there is no draft to keep.
+- **Queues:** stock changes come one at a time, not in big files.
+- **Workflows:** a waiting order needs no reminder or deadline.
+- **Tasks:** stock value is worked out in one quick query.
+- **Events:** they want a weekly review, not alerts.
+- **Self-serve billing:** a person sells it and sends invoices.
+- **Directory listing:** customers don't find it by themselves.
+
+## What gets removed from the copy
+
+- **Sales features:** orders, summaries, questions, `compare.ts`, sales skills, policies and all 20 sales migrations.
+- **Background work:** imports, reports, the Workflow, Tasks, events, webhooks and all queues.
+- **State and storage:** the three Durable Objects, drafts, the KV cache, the enterprise router, embeddings and search.
+- **Billing:** Stripe, plans, usage counting and the plan card.
+- **Two jobs move:** one-time confirmations go to a Neon table, and per-user limits to Cloudflare's simple rate limiter, which is approximate.
+
+## Prompt 1: the copy from step 20 (29 December)
+
+- 210 source and config files copied. Only the Worker's name changed, to `learn-mcp-step-21`.
+- Install, typecheck, architecture check and build passed. No tests were run.
+
+## Reflection
+
+TO FILL IN by me, at the end of the step.
