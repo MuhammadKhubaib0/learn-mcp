@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the boundaries in ARCHITECTURE.md (rules 1 to 10). Run from anywhere:
+# Checks the boundaries in ARCHITECTURE.md (rules 1 to 10; 8 is retired). Run from anywhere:
 #   bash scripts/check-architecture.sh      (or: npm run check:architecture)
 # It prints one line per check and exits 1 if any check fails.
 #
@@ -10,10 +10,8 @@
 # What it can NOT catch (each rule in ARCHITECTURE.md says more):
 # - It searches text, line by line. Comment lines (// and *) and the generated
 #   src/widgets.generated.ts are skipped; widgets/dist is built output.
-# - It can't follow values: where a company ID, a Durable Object name's
-#   arguments or a KV key really came from (rules 1, 2, 8).
-# - Background code calling inTenantTransaction is trusted to re-check the
-#   person (reloadTenant); the authority-at-run-time tests prove that, not this.
+# - It can't follow values: where a company ID or a rate-limit key's parts
+#   really came from (rules 1 and 2).
 # - Rule 5: a module-level const object or array that is changed later.
 # - Rule 6: it compares counts; tool-contract.test.ts test 7 checks each tool.
 # - Rule 7: markup built other ways (srcdoc, javascript: links) or in libraries.
@@ -33,6 +31,7 @@ for dir in src widgets test; do
 done
 [ -f test/tool-contract.test.ts ] || fail "test/tool-contract.test.ts is missing"
 [ -f src/db.ts ] || fail "src/db.ts is missing"
+[ -f cloudflare.config.ts ] || fail "cloudflare.config.ts is missing"
 if [ "$failures" -gt 0 ]; then echo; echo "$failures check(s) failed: can't check a step with missing folders."; exit 1; fi
 src_count=$(find src -name '*.ts' -not -name 'widgets.generated.ts' | wc -l)
 widget_count=$(find widgets -path widgets/dist -prune -o \( -name '*.ts' -o -name '*.tsx' -o -name '*.html' \) -print | wc -l)
@@ -67,34 +66,32 @@ expect_none "rule 1: only src/db.ts imports the database driver (pg)" \
   "$(hits "from ['\"]pg['\"]|require\\(['\"]pg['\"]\\)" src | outside src/db.ts)"
 expect_none "rule 1: only src/db.ts sets the tenant (app.tenant_id)" \
   "$(hits 'app\.tenant_id' src | outside src/db.ts)"
-expect_none "rule 1: inTenantTransaction( only in db, router, audit, event-delivery, imports-consumer, report-workflow, billing" \
-  "$(hits 'inTenantTransaction\(' src | grep -v 'export async function inTenantTransaction' \
-     | outside src/db.ts src/router.ts src/audit.ts src/event-delivery.ts src/imports-consumer.ts src/report-workflow.ts src/billing.ts)"
-expect_none "rule 1: the read with no company set, companyForCheckoutSession(, only in billing.ts" \
-  "$(hits 'companyForCheckoutSession\(' src | grep -v 'export async function companyForCheckoutSession' | outside src/billing.ts)"
+expect_none "rule 1: inTenantTransaction( only in db.ts and audit.ts" \
+  "$(hits 'inTenantTransaction\(' src | grep -v 'export async function inTenantTransaction' | outside src/db.ts src/audit.ts)"
 
-# --- Rule 2: Durable Object names from the verified company -------------------
-expect_none "rule 2: getByName( only in user-state.ts, company-events.ts and company-usage.ts" \
-  "$(hits 'getByName\(' src | outside src/user-state.ts src/company-events.ts src/company-usage.ts)"
-expect_none "rule 2: every getByName( names its object with tenantObjectName(" \
-  "$(hits 'getByName\(' src | grep -v 'tenantObjectName(')"
-expect_none "rule 2: no idFromName( or newUniqueId(" \
-  "$(hits 'idFromName\(|newUniqueId\(' src)"
+# --- Rule 2: business state only in Neon, sign-in state only in D1 -------------
+expect_none "rule 2: no Durable Object, KV, queue, Workflow, R2 or Vectorize in src/ or cloudflare.config.ts" \
+  "$(hits '\bDurableObject|getByName\(|idFromName\(|newUniqueId\(|\bKVNamespace\b|\benv\.SETTINGS\b|WorkflowEntrypoint|MessageBatch|\bqueue\(|bindings\.(kv|queue|workflow|durableObject|r2|vectorize)[A-Za-z]*\(|exports\.(durableObject|workflow)\(|triggers\.queue' src cloudflare.config.ts)"
+expect_none "rule 2: every rate-limit key is tenantKey(...), or the sign-in limit's IP key in src/index.ts" \
+  "$(hits '\.limit\([[:space:]]*\{' src | grep -vE '\.limit\(\{ key: tenantKey\(' \
+     | grep -vE '^src/index\.ts:[0-9]+:.*await env\[binding\]\.limit\(')"
 
-# --- Rule 3: only the router chooses the database -----------------------------
+# --- Rule 3: one business database --------------------------------------------
 # A read is env.HYPERDRIVE... or the binding's name as a string (for a lookup
 # by name); the word in an error message or a comment isn't a read.
 quote="[\"'\`]"
-expect_none "rule 3: only src/router.ts reads HYPERDRIVE / HYPERDRIVE_ENTERPRISE" \
-  "$(hits "env\\.HYPERDRIVE|${quote}HYPERDRIVE" src | outside src/router.ts)"
+expect_none "rule 3: only src/db.ts reads HYPERDRIVE" \
+  "$(hits "env\\.HYPERDRIVE|${quote}HYPERDRIVE" src | outside src/db.ts)"
+expect_none "rule 3: no second business database (HYPERDRIVE_...) in cloudflare.config.ts" \
+  "$(hits '^[[:space:]]*HYPERDRIVE_[A-Z0-9_]+:' src cloudflare.config.ts)"
 
 # --- Rule 4: only tenant.ts reads who the request is for -----------------------
 expect_none "rule 4: only src/tenant.ts reads .authInfo" \
   "$(hits '\.authInfo' src | outside src/tenant.ts)"
 
 # --- Rule 5: no company data in a Worker's memory -----------------------------
-expect_none "rule 5: module-level let/var only in confirm.ts and events.ts" \
-  "$(hits '^(export )?(let|var) ' src | outside src/confirm.ts src/events.ts)"
+expect_none "rule 5: module-level let/var only in confirm.ts" \
+  "$(hits '^(export )?(let|var) ' src | outside src/confirm.ts)"
 expect_none "rule 5: no module-level new Map / new WeakMap" \
   "$(hits '^(export )?const [A-Za-z_$][A-Za-z0-9_$]*(: [^=]+)? = new (Weak)?Map\b' src)"
 
@@ -118,27 +115,21 @@ fi
 expect_none "rule 7: no innerHTML, outerHTML, insertAdjacentHTML, document.write, dangerouslySetInnerHTML, eval( or new Function( in widgets/" \
   "$(hits 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML|\beval\(|new Function\(' widgets)"
 
-# --- Rule 8: only settings.ts touches Workers KV -------------------------------
-expect_none "rule 8: only src/settings.ts uses the SETTINGS KV binding" \
-  "$(hits '\bSETTINGS\b' src | outside src/settings.ts)"
-expect_none "rule 8: each KV call's key is settingsKey(...), tenantKey(...) or key" \
-  "$(hits 'SETTINGS\.(get|put|delete|list)\(' src/settings.ts | grep -vE 'SETTINGS\.(get|put|delete)\((settingsKey\(|tenantKey\(|key[,)])')"
-expect_none "rule 8: every key = in src/settings.ts comes from settingsKey( or tenantKey(" \
-  "$(hits '\bkey[[:space:]]*=[^=>]' src/settings.ts | grep -vE 'key[[:space:]]*=[[:space:]]*(settingsKey|tenantKey)\(')"
+# --- Rule 8 is retired: no KV at all, which rule 2 checks. --------------------
 
 # --- Rule 9: who may read a secret ---------------------------------------------
 expect_none "rule 9: BETTER_AUTH_SECRET is read only in src/auth.ts" \
   "$(hits 'BETTER_AUTH_SECRET' src | outside src/auth.ts)"
 expect_none "rule 9: REQUEST_STATE_SECRET is read only in src/confirm.ts" \
   "$(hits 'REQUEST_STATE_SECRET' src | outside src/confirm.ts)"
-expect_none "rule 9: the two Stripe secrets are read only in src/stripe.ts" \
-  "$(hits 'STRIPE_(SECRET_KEY|WEBHOOK_SECRET)' src | outside src/stripe.ts)"
-# env[...] and a cast first, (env as ...)[...], are both computed reads. Two
-# exact lines are allowed (ARCHITECTURE.md rule 9 says why each is safe).
-expect_none "rule 9: env is read by a computed name only at the two named lines (index.ts env[binding], router.ts catalog lookup)" \
+expect_none "rule 9: no Stripe secret is read" \
+  "$(hits 'STRIPE_' src cloudflare.config.ts)"
+
+# env[...] and a cast first, (env as ...)[...], are both computed reads. One
+# exact line is allowed (ARCHITECTURE.md rule 9 says why it is safe).
+expect_none "rule 9: env is read by a computed name only at the one named line (index.ts env[binding])" \
   "$(hits '\benv\[|\(env as [^)]*\)\[' src \
-     | grep -vE '^src/index\.ts:[0-9]+:.*await env\[binding\]\.limit\(' \
-     | grep -v '^src/router\.ts:[0-9]*:[[:space:]]*const binding = (env as unknown as Record<string, unknown>)\[route\.database\];$' )"
+     | grep -vE '^src/index\.ts:[0-9]+:.*await env\[binding\]\.limit\(')"
 expect_none "rule 9: env is never copied, spread or looped over" \
   "$(hits 'JSON\.stringify\(env\b|\.\.\.env\b|Object\.(keys|entries|values)\(env\b' src)"
 
