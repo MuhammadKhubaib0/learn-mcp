@@ -1,11 +1,16 @@
 // Billing against Postgres (step 20): checkout, the webhook, and what each database
 // role may do with migration 0020's tables. Stripe itself is a stand-in.
+import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BILLING_ROLE, handleStripeWebhook, handleUpgradePage, handleUpgradeStart } from "../src/billing";
 import type { PaidPlan, SubscriptionState } from "../src/billing-rules";
 import { sealUpgradeLink } from "../src/confirm";
 import { companyForCheckoutSession, inTenantTransaction } from "../src/db";
+import { type ImportMessage, startImport } from "../src/imports";
+import { handleImportMessage } from "../src/imports-consumer";
+import { REFUSED, type ReportParams, startReport } from "../src/reports";
+import { reloadTenant } from "../src/tenant";
 import { LIVE_RETRY } from "./live-retry";
 import { BASE, cookiesFrom, postJson, uniqueEmail } from "./oauth";
 import { asOwner, ownerLive, ownerRows } from "./owner-db";
@@ -51,7 +56,7 @@ describe.skipIf(!live)("billing (live)", { retry: LIVE_RETRY, timeout: 60_000 },
     // Only the companies this file created.
     for (const { orgId } of people) {
       await asOwner(orgId, async (c) => {
-        for (const table of ["stripe_events", "checkout_sessions", "company_plans"]) await c.query(`delete from ${table} where org_id = $1`, [orgId]);
+        for (const table of ["stripe_events", "checkout_sessions", "company_plans", "import_rows", "imports", "sales_reports"]) await c.query(`delete from ${table} where org_id = $1`, [orgId]);
       });
     }
   }, 120_000);
@@ -232,5 +237,42 @@ describe.skipIf(!live)("billing (live)", { retry: LIVE_RETRY, timeout: 60_000 },
     expect(columns.map((r) => r.c)).toEqual(["checkout_sessions.org_id", "checkout_sessions.session_id"]);
     const [rights] = await ownerRows("billing-test", "select has_schema_privilege('stockroom_checkout_lookup', 'public', 'CREATE') as can_create");
     expect(rights).toEqual({ can_create: false });
+  });
+
+  // ---- Work already queued when the company cancels ----
+
+  it("15. Stripe's cancellation stops a queued import and a queued report at their next check", async () => {
+    await deliver((await pay(a)).body);
+    const tenant = (await reloadTenant({ orgId: a.orgId, userId: a.userId, requestId: crypto.randomUUID() }, "test"))!;
+    expect(tenant.plan).toBe("pro");
+    // Both are started for real; the stand-ins only hold the job back, as a busy queue would.
+    const messages: Array<{ body: ImportMessage }> = [];
+    const queue = { sendBatch: async (m: typeof messages) => void messages.push(...m) } as unknown as Queue;
+    const { import_id } = await startImport(tenant, queue, "order_date,customer_id,product_id,quantity\n2026-10-01,C001,P001,1");
+    let job: { id: string; params: ReportParams } | undefined;
+    const held = { create: async (options: typeof job) => void (job = options) } as unknown as Workflow<ReportParams>;
+    const { report_id } = await startReport(tenant, held, { from: "2026-01", to: "2026-02" });
+
+    const [sub] = stripe.subscriptions.values();
+    stripe.subscriptions.set(sub!.id, { ...sub!, status: "canceled" });
+    expect(await deliver(eventBody("customer.subscription.deleted", { id: sub!.id }, nowSeconds() + 1))).toBe(200);
+    expect(await planOf(a)).toMatchObject({ status: "canceled", until: null });
+
+    expect(await handleImportMessage(messages[0]!.body)).toMatchObject({ kind: "refused", reason: expect.stringContaining("moved to a lower plan") });
+    expect(await ownerRows(a.orgId, "select status from imports where org_id = $1 and import_id = $2", [a.orgId, import_id])).toEqual([{ status: "refused" }]);
+    expect(await ownerRows(a.orgId, "select 1 from import_rows where org_id = $1", [a.orgId])).toEqual([]);
+
+    const wf = await introspectWorkflow(env.SALES_REPORT);
+    try {
+      await env.SALES_REPORT.create(job);
+      const [run] = await wf.get();
+      expect(await run!.waitForStepResult({ name: "check-starter" })).toEqual({ ok: false, reason: REFUSED.planLower });
+      await run!.waitForStatus("complete");
+      expect(await run!.getOutput()).toEqual({ outcome: "refused", reason: REFUSED.planLower });
+    } finally {
+      await wf.dispose();
+    }
+    expect(await ownerRows(a.orgId, "select status, report, published_at from sales_reports where org_id = $1 and report_id = $2", [a.orgId, report_id]))
+      .toEqual([{ status: "refused", report: null, published_at: null }]);
   });
 });

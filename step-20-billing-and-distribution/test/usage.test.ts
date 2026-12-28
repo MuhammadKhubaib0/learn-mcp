@@ -3,7 +3,7 @@
 // Offline: the CompanyUsage counter and the plan rules.
 // Live: what counts, what still works at the limit and what each person is told,
 // all through /mcp; large reports; and queued work after a downgrade.
-// Attempts to get around the limit are prompt 5.
+// Test 22: twenty calls at once can't get past the limit (prompt 5).
 import { introspectWorkflow, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -288,5 +288,13 @@ describe.skipIf(!live)("plans through /mcp (live)", { timeout: 120_000, retry: L
     } finally {
       await wf.dispose();
     }
+  });
+
+  it("22. twenty tool calls at once with five left: five run, fifteen are refused, and the count stops at the limit", async () => {
+    await setUsed(admin.orgId, 95);
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => as(i % 2 ? member : admin, "list_orders")));
+    expect(results.filter((r) => !r.isError)).toHaveLength(5);
+    expect(results.filter((r) => r.isError && r.content[0]!.text.startsWith("Plan limit:"))).toHaveLength(15);
+    expect(await usedBy(admin.orgId)).toBe(100);
   });
 });

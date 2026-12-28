@@ -115,5 +115,22 @@ The link has no button in the chat yet: the upgrade tool, usage counting and `ge
 **Checks (28 December):** typecheck clean; architecture check passed; offline tests 22 files, 130 passed, 65 skipped (they need a database).
 - **All 54 test files on a throwaway Postgres on my computer:** 50 passed. The other 4 stopped in set-up, because that Postgres has no pgvector: `cross-tenant`, `query-check`, `policy-admin` and `search`.
 - **On the Neon `step-20-dev` branches:** those 4 passed (cross-tenant 35 of 35), and so did the new `usage.test.ts` (21), `reports.test.ts` and `router.test.ts`.
-- **One failure, explained:** on a later offline run, test 5 in `limits.test.ts` failed with `expected [ 401, 401 ] to deeply equal [ 429, 429 ]`. The local stand-in for Cloudflare's limiter counts by clock minute, so the test fails when its 12 sign-ins cross into the next minute. It then passed three times in a row. The test isn't changed, so it can fail this way again.
-- CI hasn't run on this yet. Attempts to get around the limit are prompt 5.
+- **One failure, explained:** on a later offline run, test 5 in `limits.test.ts` failed with `expected [ 401, 401 ] to deeply equal [ 429, 429 ]`. The local stand-in for Cloudflare's limiter counts by clock minute, so the test fails when its 12 sign-ins cross into the next minute. It then passed three times in a row. Fixed in its own commit before prompt 5: the test now waits for the next minute when fewer than 20 seconds are left. Started on purpose at second 59, the old test failed with the same error and the new one passed. What it checks is the same.
+- CI run #4 (`ed1724a`) is green.
+
+## Prompt 5: billing attack tests (28 December)
+
+Four of the six cases were already fully tested, so I added only what was missing: two tests. For each case the rule was then broken on purpose, the test failed, and the code was put back.
+
+| Case | Test | Rule broken on purpose | What the test then said |
+| --- | --- | --- | --- |
+| 1. A member tries to upgrade | `billing-live` 2 (the page), `usage` 16 (the tool) | The admin check removed, in each place | Page: `expected 200 to be 403`. Tool: the member's call wasn't refused |
+| 2. A session of company A, with metadata naming B | `billing-live` 3 | The company taken from the metadata | A got no plan; the log shows B got it |
+| 3. The same event twice | `billing-live` 4 | The "already seen" check removed | `expected [200, 500] to deeply equal [200, 200]`: the table's key refused the second copy |
+| 4. An older event after a newer one | `billing-live` 5 | The "older" check removed | The cancelled plan was `active` again |
+| 5. Twenty calls at once | `usage` 1 (the counter), **`usage` 22, new** (real tool calls) | A 200 ms wait between the check and the count | With 5 left, 20 were counted, and 17 tool calls ran |
+| 6. A cancellation while work is queued | **`billing-live` 15, new** (from Stripe's event to a stopped import and report), `usage` 20 and 21 | The plan check removed in the import, at the report's start and before publishing, one at a time | The import carried on, the report started, the report was published |
+
+**Results on `step-20-dev`:** `billing-live.test.ts` 15 of 15 and `usage.test.ts` 22 of 22 on the restored code. Typecheck and the architecture check pass; offline tests 130 passed, 66 skipped (they need a database). No real bug was found, and nothing in `src/` changed.
+
+**What this doesn't prove:** Stripe is a stand-in here, so the order and shape of its real events are checked only once the sandbox exists.
