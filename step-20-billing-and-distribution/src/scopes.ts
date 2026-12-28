@@ -65,6 +65,7 @@ export const TOOL_SCOPES: Readonly<Record<string, readonly string[]>> = {
   get_import_status: READ,
   get_report_status: READ,
   list_recent_events: READ,
+  get_my_plan: READ,
   // Write
   create_order: WRITE,
   add_to_draft: WRITE,
@@ -80,6 +81,7 @@ export const TOOL_SCOPES: Readonly<Record<string, readonly string[]>> = {
   add_policy_document: ADMIN,
   bulk_import_orders: ADMIN,
   approve_report: ADMIN,
+  upgrade_plan: ADMIN,
   // Read-only, but admins only (the role is checked in D1 too): read + admin.
   get_audit_log: [SCOPE_READ, SCOPE_ADMIN],
 };

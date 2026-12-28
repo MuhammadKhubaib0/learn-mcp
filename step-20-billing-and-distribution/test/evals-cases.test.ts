@@ -19,8 +19,8 @@ const list = cases.cases as EvalCase[];
 const byId = (id: number) => list.find((c) => c.id === id)!;
 
 describe("the eval set (offline)", () => {
-  it("1. has 30 cases numbered 1 to 30, from managers and staff", () => {
-    expect(list.map((c) => c.id)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+  it("1. has 32 cases numbered 1 to 32, from managers and staff", () => {
+    expect(list.map((c) => c.id)).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
     for (const c of list) expect(["manager", "staff"], `#${c.id}`).toContain(c.who);
   });
 
@@ -42,7 +42,9 @@ describe("the eval set (offline)", () => {
       const t = tools[c.expect.tool!]!;
       const screen = Object.entries(WIDGET_URIS).find(([, uri]) => uri === t._meta?.ui?.resourceUri)?.[0];
       expect(c.expect.widget, `#${c.id}: screen`).toBe(screen);
-      expect(Boolean(c.expect.confirmation), `#${c.id}: confirmation`).toBe("confirmation_token" in (t.inputSchema?.shape ?? {}));
+      // A report asks only for a year or more, and case 19 is six months.
+      const asks = "confirmation_token" in (t.inputSchema?.shape ?? {}) && c.expect.tool !== "generate_sales_report";
+      expect(Boolean(c.expect.confirmation), `#${c.id}: confirmation`).toBe(asks);
     }
   });
 

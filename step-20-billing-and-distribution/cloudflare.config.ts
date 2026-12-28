@@ -148,6 +148,8 @@ export default defineConfig({
 			// Step 15: one object per company, named org:<orgId> by tenantObjectName
 			// (scope "company"), holding that company's event subscriptions.
 			CompanyEvents: exports.durableObject({ storage: "sqlite" }),
+			// Step 20: one object per company, named org:<orgId>, counting its calls this month.
+			CompanyUsage: exports.durableObject({ storage: "sqlite" }),
 			// The name is unique in the account, so each step's Workflow is separate.
 			SalesReportWorkflow: exports.workflow({ name: `${name}-sales-report` }),
 		},

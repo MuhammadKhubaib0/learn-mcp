@@ -198,7 +198,7 @@ describe("remove_member", { retry: LIVE_RETRY }, () => {
 
     // The rule's last line of defence, called directly: a caller who isn't the
     // admin being removed, in a company with one admin.
-    const ghost: TenantContext = { orgId: admin.orgId, userId: "someone-else", role: "admin", tier: "shared", database: "HYPERDRIVE", clientId: "t", requestId: "r" };
+    const ghost: TenantContext = { orgId: admin.orgId, userId: "someone-else", role: "admin", tier: "shared", database: "HYPERDRIVE", plan: "free", monthlyCalls: 100, clientId: "t", requestId: "r" };
     expect(await removeMember(ghost, admin.email)).toEqual({ kind: "last_admin", email: admin.email });
   });
 });

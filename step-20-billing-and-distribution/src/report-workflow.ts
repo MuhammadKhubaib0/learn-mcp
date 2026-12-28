@@ -5,6 +5,7 @@
 // reloadTenant; the tools, in reports.ts, use forTenant only. The plan for both
 // sides is at the top of reports.ts.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig } from "cloudflare:workers";
+import { isLowerPlan } from "./billing-rules";
 import { inTenantTransaction, type Query } from "./db";
 import { safeErrorForLog } from "./errors";
 import { errorTypeOf, logJob, span } from "./observe";
@@ -106,6 +107,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
           await endReport(orgId, p.reportId, "refused", REFUSED.starterGone, "check-starter");
           return { ok: false as const, reason: REFUSED.starterGone };
         }
+        if (isLowerPlan(starter.plan, p.plan)) {
+          await endReport(orgId, p.reportId, "refused", REFUSED.planLower, "check-starter");
+          return { ok: false as const, reason: REFUSED.planLower };
+        }
         const [row] = await forReportCompany(orgId, "write", (query) =>
           query(
             `update sales_reports set current_step = 'reading-orders', status_message = $6, updated_at = now()
@@ -124,7 +129,9 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
       // 1b. Step 14: a period over a year waits for the starter to confirm its size
       //     first (input_required for a Tasks client). A "No" cancels the report
       //     from the request side; here the run only ever sees a confirmation.
-      if (periodMonths(period) > CONFIRM_ABOVE_MONTHS) {
+      //     Step 20: the report tools now ask in the chat before they start a long
+      //     report, so this waits only for a run started without that question.
+      if (periodMonths(period) > CONFIRM_ABOVE_MONTHS && !p.sizeConfirmed) {
         at = "ask-confirmation";
         const asked = await step.do(at, DB_STEP, () =>
           forReportCompany(orgId, "write", async (query) =>
@@ -152,9 +159,11 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
             query<{ status: string; confirmed_by: string | null }>(
               "select status, confirmed_by from sales_reports where org_id = $1 and report_id = $2", [orgId, p.reportId]));
           if (!row || row.status !== "awaiting_confirmation" || row.confirmed_by !== userId) return { ok: false as const, reason: null };
-          if (!(await reloadTenant(p.envelope, "workflow"))) {
-            await endReport(orgId, p.reportId, "cancelled", REFUSED.starterGoneAtConfirm, "cancelled");
-            return { ok: false as const, reason: REFUSED.starterGoneAtConfirm };
+          const starter = await reloadTenant(p.envelope, "workflow");
+          if (!starter || isLowerPlan(starter.plan, p.plan)) {
+            const reason = starter ? REFUSED.planLower : REFUSED.starterGoneAtConfirm;
+            await endReport(orgId, p.reportId, "cancelled", reason, "cancelled");
+            return { ok: false as const, reason };
           }
           const moved = await forReportCompany(orgId, "write", async (query) =>
             (await query(
@@ -228,6 +237,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, ReportParams> {
         if (!(await reloadTenant(p.envelope, "workflow"))) {
           await endReport(orgId, p.reportId, "refused", REFUSED.starterGoneAtPublish, "refused");
           return { outcome: "refused" as const, reason: REFUSED.starterGoneAtPublish };
+        }
+        if (isLowerPlan(approver.plan, p.plan)) {
+          await endReport(orgId, p.reportId, "refused", REFUSED.planLowerAtPublish, "refused");
+          return { outcome: "refused" as const, reason: REFUSED.planLowerAtPublish };
         }
         await forReportCompany(orgId, "write", (query) =>
           query(

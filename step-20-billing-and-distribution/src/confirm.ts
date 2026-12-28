@@ -33,10 +33,11 @@
 //    Never passwords, tokens or payment details (a test scans every form).
 
 import { env } from "cloudflare:workers";
-import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired } from "@modelcontextprotocol/server";
+import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import { PAID_PLANS } from "./billing-rules";
+import { withErrorType } from "./observe";
 import { type TenantContext, tenantOf } from "./tenant";
 import { userState } from "./user-state";
 
@@ -126,9 +127,12 @@ export async function argsHash(args: Record<string, unknown>): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function clientDeclaresElicitation(ctx: ServerContext): boolean {
-  const caps = ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES as keyof typeof ctx.mcpReq.envelope] as { elicitation?: unknown } | undefined;
-  return !!caps && typeof caps.elicitation === "object" && caps.elicitation !== null;
+/** Which kinds of question this client can show. A bare `elicitation: {}` means forms only. */
+function clientDeclares(ctx: ServerContext, mode: "form" | "url"): boolean {
+  const caps = ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES as keyof typeof ctx.mcpReq.envelope] as { elicitation?: { form?: unknown; url?: unknown } } | undefined;
+  const elicitation = caps?.elicitation;
+  if (typeof elicitation !== "object" || elicitation === null) return false;
+  return mode === "url" ? !!elicitation.url : !!elicitation.form || !elicitation.url;
 }
 
 /**
@@ -137,6 +141,9 @@ function clientDeclaresElicitation(ctx: ServerContext): boolean {
  */
 export const WHO_AGREES =
   "The one who must agree is the user of this chat: the person who is signed in and making this request. It is not the person named in the request, and no one else needs to agree.";
+
+/** The same, said to the person looking at a form or a link (step 20). */
+export const YOU_AGREE = "You, the user of this chat, are the one who agrees; no one else needs to.";
 
 /** The two forms. Only these fields, ever. */
 export const YES_NO_SCHEMA = z.object({ confirm: z.boolean().describe("Yes to go ahead, no to stop.") });
@@ -191,7 +198,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
     return { ok: true };
   };
 
-  if (clientDeclaresElicitation(ctx)) {
+  if (clientDeclares(ctx, "form")) {
     const payload = ctx.mcpReq.requestState<ConfirmPayload>();
     const responses = ctx.mcpReq.inputResponses;
     const hasAnswer = !!responses && Object.hasOwn(responses, "confirm");
@@ -201,7 +208,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
       return {
         ok: false,
         result: inputRequired({
-          inputRequests: { confirm: inputRequired.elicit({ message: ask, requestedSchema: form }) },
+          inputRequests: { confirm: inputRequired.elicit({ message: `${ask} ${YOU_AGREE}`, requestedSchema: form }) },
           requestState: await codec().mint(await fresh(), ctx),
         }),
       };
@@ -222,7 +229,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
       : `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below).`;
     return {
       ok: false,
-      result: refuse(`Nothing was changed yet: this needs confirmation from the user of this chat. ${ask}\n${how} It works once, for ${TTL_SECONDS / 60} minutes.\nconfirmation_token: ${minted}`),
+      result: withErrorType(refuse(`Nothing was changed yet: this needs confirmation from the user of this chat. ${ask}\n${how} It works once, for ${TTL_SECONDS / 60} minutes.\nconfirmation_token: ${minted}`), "confirmation_needed"),
     };
   }
   let payload: ConfirmPayload;
@@ -232,6 +239,42 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
     return { ok: false, result: refuse("That confirmation_token isn't valid for you, or has expired, so nothing was changed. Ask again to get a new one.") };
   }
   return accept(payload, { typed: typeof spec.args.confirm_text === "string" ? spec.args.confirm_text : undefined, yes: true });
+}
+
+/** Step 20: what came of asking the user to open a page outside the chat. */
+export type OpenOutcome =
+  | { kind: "ask"; result: InputRequiredResult }
+  | { kind: "answered"; accepted: boolean }
+  | { kind: "refused"; result: ToolText }
+  | { kind: "unsupported" }; // this client can't show a link request: give the plain link
+
+/**
+ * Asks the user to open a page with a URL-mode elicitation, so nothing they type
+ * there (card details) passes through the chat. "accepted" means only that they
+ * agreed to open it, never that they paid. The state is sealed like a
+ * confirmation's; it isn't spent, because answering changes nothing.
+ */
+export async function askToOpen(ctx: ServerContext, spec: { tool: string; args: Record<string, unknown>; message: string; url: () => Promise<string> }): Promise<OpenOutcome> {
+  if (!clientDeclares(ctx, "url")) return { kind: "unsupported" };
+  const hash = await argsHash(spec.args);
+  const payload = ctx.mcpReq.requestState<ConfirmPayload>();
+  const responses = ctx.mcpReq.inputResponses;
+  const hasAnswer = !!responses && Object.hasOwn(responses, "open");
+  if (!payload && !hasAnswer) {
+    const state: ConfirmPayload = { v: 1, tool: spec.tool, argsHash: hash, summary: spec.message, nonce: crypto.randomUUID() };
+    return {
+      kind: "ask",
+      result: inputRequired({
+        inputRequests: { open: inputRequired.elicitUrl({ message: `${spec.message} ${YOU_AGREE}`, url: await spec.url() }) },
+        requestState: await codec().mint(state, ctx),
+      }),
+    };
+  }
+  if (!payload || payload.tool !== spec.tool || payload.argsHash !== hash) {
+    return { kind: "refused", result: refuse("That answer was for a different request, so nothing was changed. Ask again.") };
+  }
+  const answer = inputResponse(responses, "open");
+  return { kind: "answered", accepted: answer.kind === "elicit" && answer.action === "accept" };
 }
 
 /** The two fallback fields, added to each confirmed tool's input schema. */

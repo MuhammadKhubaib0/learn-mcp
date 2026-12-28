@@ -13,6 +13,7 @@ const ORDERS_TABLE = "ui://stockroom/orders-table.html";
 const SALES_CHART = "ui://stockroom/sales-chart.html";
 const ORDER_FORM = "ui://stockroom/order-form.html";
 const KPI_CARD = "ui://stockroom/kpi-card.html"; // step 19
+const PLAN_CARD = "ui://stockroom/plan-card.html"; // step 20
 // Each screen and the tool that opens it.
 const SCREENS: Array<[tool: string, uri: string]> = [
   ["whoami", HELLO],
@@ -22,9 +23,10 @@ const SCREENS: Array<[tool: string, uri: string]> = [
   ["answer_business_question", KPI_CARD],
   ["view_draft", KPI_CARD],
   ["get_import_status", KPI_CARD],
+  ["get_my_plan", PLAN_CARD], // step 20
 ];
 // Every screen the server serves, once each.
-const SERVED = [HELLO, ORDERS_TABLE, SALES_CHART, ORDER_FORM, KPI_CARD, "ui://stockroom/task-status.html"];
+const SERVED = [HELLO, ORDERS_TABLE, SALES_CHART, ORDER_FORM, KPI_CARD, PLAN_CARD, "ui://stockroom/task-status.html"];
 const MCP_APP_MIME = "text/html;profile=mcp-app";
 // Anything loaded from another origin: the sandbox would block it.
 const EXTERNAL = /<(script|link|img|iframe)\b[^>]*\b(src|href)\s*=\s*["']?(https?:)?\/\//i;

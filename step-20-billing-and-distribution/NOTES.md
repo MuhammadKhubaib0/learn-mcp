@@ -79,4 +79,41 @@ The link has no button in the chat yet: the upgrade tool, usage counting and `ge
 
 **Checks before migration 0020 touched any Neon branch:** typecheck clean; architecture check passed; offline tests 21 files, 122 passed, 52 skipped (they need a database). The 14 billing tests that need a database, and the role, audit and router tests, passed on a throwaway Postgres 18.7 on my computer. Three rules were broken on purpose (older events, repeated events, the admin check) and the tests caught each one. The full suite runs in CI.
 
-**On Neon (28 December):** I approved migration 0020 and it was applied to the two `step-20-dev` branches only; the `step-20` branches are still at 0019. All 14 live billing tests passed there, in two runs: the first was cut off by a time limit after 12 passed, and the last 2 passed in a second run. `query-check.test.ts` (8) and `connector-role.test.ts` (9) passed too. The cut-off run couldn't clean up, so it left billing rows for 10 test companies on the shared `step-20-dev` branch.
+**On Neon (28 December):** I approved migration 0020 and it was applied to the two `step-20-dev` branches only; the `step-20` branches are still at 0019. All 14 live billing tests passed there, in two runs: the first was cut off by a time limit after 12 passed, and the last 2 passed in a second run. `query-check.test.ts` (8) and `connector-role.test.ts` (9) passed too. The cut-off run couldn't clean up, so it left 34 billing rows for 10 test companies on the shared `step-20-dev` branch. I decided to leave them there.
+
+**CI:** run #2 on `ed1911c` (the rule) and run #3 on `9b30eb5` (the code) are green.
+
+## Prompt 4: usage limits, get_my_plan and upgrading (28 December)
+
+**How a call is checked:**
+1. The token gives the company. The tenant lookup, which already reads the database on every request, now reads the plan in the same query. No tool input, screen or Stripe metadata is involved.
+2. The per-minute limits run first. Then the company's own Durable Object (`CompanyUsage`, named `org:<orgId>`) checks the limit and counts the call in one step, so calls arriving together can't pass it.
+3. If the counter can't be reached, the call is refused.
+
+**What counts:**
+
+| Calls | What |
+| --- | --- |
+| 1 | A normal call, or one the caller got wrong (an unknown customer). A confirmation's question and answer together. An import, however many rows. A report under 12 months. |
+| 20 | A report of 12 months or more, after asking. Asking again for one already in progress counts 1. |
+| 0 | `whoami`, `get_my_plan`, `upgrade_plan`, the report and import status tools, refused input, a call over a limit, and our own failures. |
+
+**At the limit** the answer says that nothing was done, when the count starts again and what still works. An admin on Free gets the upgrade link; a member is told to ask an admin and gets no link. `remove_member` still works at the limit, but it is counted.
+
+**Upgrading:** `upgrade_plan` asks with a URL question where the app supports it, and gives the plain link everywhere else. Agreeing to open the page changes nothing: the plan changes only when Stripe's webhook says so. `get_my_plan` opens a small screen built from the step 19 library, with no payment button.
+
+**Large reports:** the question names the 20 calls, their share of the month and how many are left. With fewer than 20 left, the report is refused before asking.
+
+**Queued work:** an import or report remembers the plan it started on. If the company is on a lower plan when a batch or an important step begins, it stops and records why. Moving up doesn't stop it.
+
+**Changes outside the plan, and why:**
+- **One question for a long report, not two.** Reports over 12 months already had a size question inside the Workflow (step 14). The tools now ask first, so the Workflow skips its own. It still asks when a run was started without that yes.
+- **Screens are stored gzipped** in the generated file and unzipped when served; each page is byte for byte the same. A seventh 450 KB screen brought that file to 3.2 MB, and Vitest's Worker then stopped after the first test file. A tiny screen in its place fixed it, which showed the cause. The file is now 1.2 MB.
+
+**Before the first deploy:** the deployed `step-20` databases need migration 0020, because every request now reads the plan tables.
+
+**Checks (28 December):** typecheck clean; architecture check passed; offline tests 22 files, 130 passed, 65 skipped (they need a database).
+- **All 54 test files on a throwaway Postgres on my computer:** 50 passed. The other 4 stopped in set-up, because that Postgres has no pgvector: `cross-tenant`, `query-check`, `policy-admin` and `search`.
+- **On the Neon `step-20-dev` branches:** those 4 passed (cross-tenant 35 of 35), and so did the new `usage.test.ts` (21), `reports.test.ts` and `router.test.ts`.
+- **One failure, explained:** on a later offline run, test 5 in `limits.test.ts` failed with `expected [ 401, 401 ] to deeply equal [ 429, 429 ]`. The local stand-in for Cloudflare's limiter counts by clock minute, so the test fails when its 12 sign-ins cross into the next minute. It then passed three times in a row. The test isn't changed, so it can fail this way again.
+- CI hasn't run on this yet. Attempts to get around the limit are prompt 5.

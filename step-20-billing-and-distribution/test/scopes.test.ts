@@ -36,9 +36,9 @@ describe("the scope map (offline)", () => {
     }
   });
 
-  it("3. the admin tools are exactly the eight that check the admin role: seven writers need write AND admin, the audit log read AND admin", () => {
+  it("3. the admin tools are exactly the nine that check the admin role: eight writers need write AND admin, the audit log read AND admin", () => {
     expect([...ADMIN_TOOLS].sort()).toEqual([
-      "add_policy_document", "approve_report", "bulk_import_orders", "get_audit_log", "invite_member", "remove_member", "update_company_playbook", "update_company_settings",
+      "add_policy_document", "approve_report", "bulk_import_orders", "get_audit_log", "invite_member", "remove_member", "update_company_playbook", "update_company_settings", "upgrade_plan",
     ]);
     for (const t of ADMIN_TOOLS) expect(TOOL_SCOPES[t]).toEqual(t === "get_audit_log" ? [SCOPE_READ, SCOPE_ADMIN] : [SCOPE_WRITE, SCOPE_ADMIN]);
   });

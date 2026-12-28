@@ -3,7 +3,24 @@
 
 export const PAID_PLANS = ["pro", "team"] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
-export type PlanId = "free" | PaidPlan;
+/** Every plan, lowest first. */
+export const PLANS = ["free", ...PAID_PLANS] as const;
+export type PlanId = (typeof PLANS)[number];
+
+/** True when a company is now on a lower plan than when a piece of work began. */
+export const isLowerPlan = (now: PlanId, before: PlanId) => PLANS.indexOf(now) < PLANS.indexOf(before);
+
+// ---- What counts as a tool call (NOTES.md, prompt 2) ------------------------
+
+/** Free to call, and they still work at the limit. */
+export const UNCOUNTED_TOOLS: ReadonlySet<string> = new Set([
+  "whoami", "get_my_plan", "upgrade_plan", "get_report_status", "get_import_status",
+]);
+/** Counted, but never stopped by the limit: taking someone's access away can't wait for a payment. */
+export const NEVER_BLOCKED_TOOLS: ReadonlySet<string> = new Set(["remove_member"]);
+/** A report this long or longer counts as LARGE_REPORT_CALLS, and asks first. */
+export const LARGE_REPORT_MONTHS = 12;
+export const LARGE_REPORT_CALLS = 20;
 
 /** The Stripe events the webhook acts on. The setup script subscribes to exactly these. */
 export const HANDLED_EVENTS = [

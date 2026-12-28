@@ -165,6 +165,9 @@ export const FIXTURES_MORE: Record<string, { widget: string; label: string; resu
   "kpi-no-draft": { widget: "kpi-card", label: "KPI card: no draft order", result: sample({ draft: null }) },
   "kpi-import": { widget: "kpi-card", label: "KPI card: import with failed rows", result: sample({ import_id: "i1", status: "running", total_rows: 40, done: 30, failed: 2, pending: 8, refused_reason: null, failed_rows: [{ row: 4, reason: "No customer C999 in your company." }, { row: 9, reason: HOSTILE_NAME }], more_failed_rows: 0 }) },
 
+  "plan-free": { widget: "plan-card", label: "Plan: Free, nearly used up", result: sample({ plan: "free", plan_name: "Free", month: "2026-12", used: 97, monthly_calls: 100, left: 3, resets_at: "2027-01-01T00:00:00.000Z" }) },
+  "plan-limit": { widget: "plan-card", label: "Plan: Pro, limit reached", result: sample({ plan: "pro", plan_name: "Pro", month: "2026-12", used: 2000, monthly_calls: 2000, left: 0, resets_at: "2027-01-01T00:00:00.000Z" }) },
+
   "report-published": { widget: "task-status", label: "Report: published (hostile names)", result: sample(REPORT) },
   "report-approval": { widget: "task-status", label: "Report: waiting for approval", result: sample({ ...REPORT, status: "awaiting_approval" }) },
   "report-refused": { widget: "task-status", label: "Report: refused, with a reason", result: sample({ ...REPORT, status: "refused", reason: "The person who approved this report is no longer an admin of the company, so it was not published.", report: null }) },

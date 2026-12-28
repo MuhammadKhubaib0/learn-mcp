@@ -55,6 +55,8 @@ export { UserState } from "./user-state";
 export { SalesReportWorkflow } from "./report-workflow";
 // And step 15's per-company events object (subscriptions and deliveries).
 export { CompanyEvents } from "./company-events";
+// And step 20's per-company count of tool calls.
+export { CompanyUsage } from "./company-usage";
 
 // Step 15: the events queues. Their code is loaded on first use, not at start-up.
 const EVENT_QUEUES = new Set([queueName("events"), queueName("events-dlq")]);

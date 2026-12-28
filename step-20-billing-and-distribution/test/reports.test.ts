@@ -23,7 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { introspectWorkflow } from "cloudflare:test";
 import { LIVE_RETRY } from "./live-retry";
-import { asUser, callTool } from "./mcp-client";
+import { asUser, callConfirmed, callTool } from "./mcp-client";
 import { type Connected, connect, signUpAndConnect } from "./oauth";
 import { asOwner, copyDemoInto, deleteCompany, ownerLive, ownerRows } from "./owner-db";
 import { type PartialTotals, REFUSED, ReportParamsSchema, mergeTotals, periodOfYear, recordApproval, sendApprovalEvent, startReport } from "../src/reports";
@@ -32,16 +32,17 @@ import { reloadTenant } from "../src/tenant";
 const PASSWORD = "correct-horse-battery"; // signUpAndConnect's default
 
 describe("sales report: params and totals (offline)", () => {
-  it("1. the run's params are only the envelope, the report ID and the year", () => {
+  it("1. the run's params are only the envelope, the report ID, the period, the starting plan and the yes to its size", () => {
     const envelope = { orgId: "org-a", userId: "user-a", requestId: "req-1" };
     const reportId = crypto.randomUUID();
-    expect(ReportParamsSchema.safeParse({ envelope, reportId, from: "2026-01", to: "2026-12" }).success).toBe(true);
+    expect(ReportParamsSchema.safeParse({ envelope, reportId, from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true }).success).toBe(true);
     for (const bad of [
-      { envelope, reportId, from: "2026-01", to: "2026-12", orgId: "org-b" }, // a company next to the envelope
-      { envelope: { ...envelope, role: "admin" }, reportId, from: "2026-01", to: "2026-12" }, // a role inside it
-      { envelope, reportId: "not-a-uuid", from: "2026-01", to: "2026-12" },
+      { envelope, reportId, from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true, orgId: "org-b" }, // a company next to the envelope
+      { envelope: { ...envelope, role: "admin" }, reportId, from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true }, // a role inside it
+      { envelope, reportId: "not-a-uuid", from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true },
       { envelope, reportId, year: 1999 },
-      { reportId, from: "2026-01", to: "2026-12" },
+      { envelope, reportId, from: "2026-01", to: "2026-12", sizeConfirmed: true }, // no starting plan
+      { reportId, from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true },
     ]) expect(ReportParamsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 
@@ -131,7 +132,7 @@ describe.skipIf(!live)("sales report Workflow (live)", { timeout: 180_000, retry
        where o.org_id = $1 and o.order_date >= '2026-01-01' and o.order_date < '2027-01-01'`, [a.orgId]);
     expect(expected!.orders).toBeGreaterThan(0);
 
-    const { started, run, dispose } = await watched(() => asUser(a.accessToken, () => callTool("start_sales_report", { year: 2026 })));
+    const { started, run, dispose } = await watched(() => asUser(a.accessToken, () => callConfirmed("start_sales_report", { year: 2026 })));
     try {
       expect(started.isError, JSON.stringify(started)).toBeFalsy();
       const reportId = started.structuredContent!.report_id as string;

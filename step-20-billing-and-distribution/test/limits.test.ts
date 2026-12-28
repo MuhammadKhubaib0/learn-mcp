@@ -15,7 +15,7 @@ describe("read limits in UserState (no database)", () => {
       expect(tools[name]!.annotations?.readOnlyHint, name).toBe(true);
     }
     for (const cheap of ["whoami", "view_draft", "list_orders", "list_company_members", "get_company_settings"]) expect(LIMITED_READS[cheap], cheap).toBeUndefined();
-    expect(LIMITED_READS).toMatchObject({ search_sales_policy: "search", find_products: "search", "events/poll": "poll", "tasks/get": "poll" });
+    expect(LIMITED_READS).toMatchObject({ search_sales_policy: "search", find_products: "search", "events/poll": "poll", "tasks/get": "poll", get_my_plan: "poll" });
   });
 
   it("2. simultaneous searches get exactly the per-minute limit, then a wait", async () => {

@@ -24,6 +24,7 @@
 //    deployed with.
 
 import { env } from "cloudflare:workers";
+import { type PaidPlan, type PlanId, planInForce } from "./billing-rules";
 import { DatabaseError, inTenantTransaction } from "./db";
 import type { Tier } from "./tenant";
 
@@ -39,6 +40,14 @@ export interface Route {
 
 export const SHARED_ROUTE: Route = { tier: "shared", database: SHARED_BINDING };
 
+/** What the shared database knows about a company: its route, and (step 20) its plan. */
+export interface CompanyRoute extends Route {
+  plan: PlanId;
+  monthlyCalls: number; // that plan's limit
+}
+/** Used only when no database is configured, so no tool can do real work. */
+const NO_DATABASE: CompanyRoute = { ...SHARED_ROUTE, plan: "free", monthlyCalls: 100 };
+
 // The shared database's connection string, or undefined when this Worker has
 // none configured (a test run without a database).
 function sharedUrl(): string | undefined {
@@ -47,23 +56,30 @@ function sharedUrl(): string | undefined {
 }
 
 /**
- * Reads the company's catalog row from the shared database and returns its
- * route. Called once per request, before any tool runs. A database problem
+ * Reads the company's catalog row and its plan from the shared database, in one
+ * query. No plan row, or one that has run out, means Free. Called once per request, before any tool runs. A database problem
  * throws DatabaseError: the request is refused rather than guessed.
  */
-export async function routeFor(orgId: string): Promise<Route> {
+export async function routeFor(orgId: string): Promise<CompanyRoute> {
   const url = sharedUrl();
   // No shared database at all (some test runs): there is nowhere to route to,
   // and every data tool will say the database isn't configured.
-  if (!url) return SHARED_ROUTE;
+  if (!url) return NO_DATABASE;
   const [row] = await inTenantTransaction(url, orgId, "read", (query) =>
-    query<{ tier: string; database_binding: string | null }>(
-      "select tier, database_binding from tenants where org_id = $1",
+    query<{ tier: string | null; database_binding: string | null; plan: PaidPlan | null; access_until: Date | null; limits: Record<PlanId, number> }>(
+      `select t.tier, t.database_binding, c.plan, c.access_until,
+              (select json_object_agg(p.plan, p.monthly_calls) from plans p) as limits
+       from (select $1::text as org_id) me
+       left join tenants t on t.org_id = me.org_id
+       left join company_plans c on c.org_id = me.org_id`,
       [orgId],
     ));
-  if (!row || row.tier === "shared") return SHARED_ROUTE;
+  if (!row) throw new DatabaseError("This company's plan couldn't be read.");
+  const plan = planInForce(row.plan ? { plan: row.plan, accessUntil: row.access_until } : undefined);
+  const billing = { plan, monthlyCalls: row.limits[plan] };
+  if (row.tier === null || row.tier === "shared") return { ...SHARED_ROUTE, ...billing };
   if (row.tier === "dedicated" && row.database_binding && DEDICATED_BINDING.test(row.database_binding)) {
-    return { tier: "dedicated", database: row.database_binding };
+    return { tier: "dedicated", database: row.database_binding, ...billing };
   }
   // The table's CHECK rules make this unreachable; refuse rather than guess.
   throw new DatabaseError("This company's database setting is not valid. Ask the Stockroom team to check it.");

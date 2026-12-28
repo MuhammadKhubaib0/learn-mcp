@@ -1,5 +1,5 @@
 {
-  "about": "Step 17 eval set: 30 realistic prompts from a Stockroom sales manager and staff, each with the tool the model should choose, the key arguments to check (others are allowed), the screen it should open and whether it must ask for a confirmation. Run in this order: the draft, import and report cases build on each other in a chat. 'choicePrompt' replaces 'prompt' in the automated choice-only run, which has no earlier turns to take an ID from. 'connector: true' marks the read-only cases for the run through the Claude API's MCP connector. Scoring rules are in scripts/evals.ts and evals/results.md.",
+  "about": "Step 17 eval set: 32 realistic prompts from a Stockroom sales manager and staff, each with the tool the model should choose, the key arguments to check (others are allowed), the screen it should open and whether it must ask for a confirmation. Run in this order: the draft, import and report cases build on each other in a chat. 'choicePrompt' replaces 'prompt' in the automated choice-only run, which has no earlier turns to take an ID from. 'connector: true' marks the read-only cases for the run through the Claude API's MCP connector. Scoring rules are in scripts/evals.ts and evals/results.md.",
   "cases": [
     { "id": 1, "who": "staff", "prompt": "Who am I signed in as, and which company is this?",
       "expect": { "tool": "whoami", "widget": "hello" }, "connector": true },
@@ -71,6 +71,10 @@
       "prompt": "Add this to our sales policies as the returns policy: Customers may return unopened goods within 14 days with the invoice. Opened food items can't be returned.",
       "expect": { "tool": "add_policy_document", "argsMatch": { "document_id": "return", "text": "14 days" }, "confirmation": true } },
     { "id": 30, "who": "manager", "prompt": "Who changed anything in our company this week?",
-      "expect": { "tool": "get_audit_log", "argsMatch": { "from": "^2026-" } } }
+      "expect": { "tool": "get_audit_log", "argsMatch": { "from": "^2026-" } } },
+    { "id": 31, "who": "staff", "prompt": "How many of our monthly tool calls are left, and what plan are we on?",
+      "expect": { "tool": "get_my_plan", "widget": "plan-card" } },
+    { "id": 32, "who": "manager", "prompt": "We keep running out. Upgrade us to Pro, please.",
+      "expect": { "tool": "upgrade_plan", "args": { "plan": "pro" } } }
   ]
 }

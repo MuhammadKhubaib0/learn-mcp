@@ -4,11 +4,12 @@
 // inTenantTransaction (and re-check the person with reloadTenant before every
 // message); the tool side, in imports.ts, uses forTenant only. The plan for
 // both sides is at the top of imports.ts.
+import { type PlanId, isLowerPlan } from "./billing-rules";
 import { DatabaseError, forTenant, inTenantTransaction, type Query } from "./db";
 import { InputError, safeErrorForLog } from "./errors";
 import { createOrder } from "./create-order";
 import { databaseUrlFor, routeFor } from "./router";
-import { envelopeFor, reloadTenant } from "./tenant";
+import { type TenantContext, envelopeFor, reloadTenant } from "./tenant";
 import { type EventSettingsCache, expectEvents, publishEvents } from "./outbox";
 import { errorTypeOf, logJob, span } from "./observe";
 import { IMPORTS_DLQ, ImportMessageSchema, RETRY_DELAY_SECONDS, checkRow, importKey } from "./imports";
@@ -32,13 +33,14 @@ async function forImportCompany<T>(orgId: string, work: (query: Query) => Promis
   return inTenantTransaction(databaseUrlFor(route), orgId, "write", work);
 }
 
-async function markRefused(orgId: string, importId: string, reason: string): Promise<void> {
+async function refuseImport(orgId: string, importId: string, reason: string): Promise<MessageOutcome> {
   await forImportCompany(orgId, (query) =>
     query(
       `update imports set status = 'refused', refused_reason = $3, updated_at = now(), finished_at = now()
        where org_id = $1 and import_id = $2 and status in ('queued', 'running')`,
       [orgId, importId, reason],
     ));
+  return { kind: "refused", reason };
 }
 
 /** If every row now has a result, the import is done. Call inside the import's transaction. */
@@ -72,24 +74,25 @@ async function recordRow(query: Query, orgId: string, importId: string, row: num
 // -> "No product P9 in your company." (the hint is for a chat, not a CSV row).
 const firstSentence = (text: string) => (text.match(/^.*?\.(\s|$)/)?.[0] ?? text).trim();
 
+/** Why this import must stop now, or null: the person's role, then (step 20) the company's plan. */
+function stopReason(tenant: TenantContext, startedOn: PlanId): string | null {
+  const rest = "so the remaining rows were not imported.";
+  if (tenant.role !== "admin") return `The person who started this import is no longer an admin of the company, ${rest}`;
+  if (isLowerPlan(tenant.plan, startedOn)) return `The company moved to a lower plan after this import was started, ${rest}`;
+  return null;
+}
+
 /** One message from the import queue. Throws only for a passing problem (retry it). */
 export async function handleImportMessage(body: unknown): Promise<MessageOutcome> {
   const parsed = ImportMessageSchema.safeParse(body);
   if (!parsed.success) return { kind: "no_import" }; // not ours to write: dropped, logged by the caller
-  const { envelope, importId, rows } = parsed.data;
+  const { envelope, importId, plan, rows } = parsed.data;
 
   // (4) Authority NOW, not when the import started. A database problem throws: retry.
   const tenant = await reloadTenant(envelope, "queue");
-  if (!tenant) {
-    const reason = "The person who started this import is no longer a member of the company, so the remaining rows were not imported.";
-    await markRefused(envelope.orgId, importId, reason);
-    return { kind: "refused", reason };
-  }
-  if (tenant.role !== "admin") {
-    const reason = "The person who started this import is no longer an admin of the company, so the remaining rows were not imported.";
-    await markRefused(envelope.orgId, importId, reason);
-    return { kind: "refused", reason };
-  }
+  if (!tenant) return refuseImport(envelope.orgId, importId, "The person who started this import is no longer a member of the company, so the remaining rows were not imported.");
+  const reason = stopReason(tenant, plan);
+  if (reason) return refuseImport(envelope.orgId, importId, reason);
 
   // Step 15: the new orders' events, published once this batch's transaction has
   // committed. The pending mark (in case that publish never happens) is set just
@@ -168,15 +171,11 @@ export async function handleImportMessage(body: unknown): Promise<MessageOutcome
 export async function handleDeadImportMessage(body: unknown): Promise<MessageOutcome> {
   const parsed = ImportMessageSchema.safeParse(body);
   if (!parsed.success) return { kind: "no_import" };
-  const { envelope, importId, rows } = parsed.data;
+  const { envelope, importId, plan, rows } = parsed.data;
   const tenant = await reloadTenant(envelope, "queue-dlq");
-  if (!tenant || tenant.role !== "admin") {
-    const reason = !tenant
-      ? "The person who started this import is no longer a member of the company, so the remaining rows were not imported."
-      : "The person who started this import is no longer an admin of the company, so the remaining rows were not imported.";
-    await markRefused(envelope.orgId, importId, reason);
-    return { kind: "refused", reason };
-  }
+  if (!tenant) return refuseImport(envelope.orgId, importId, "The person who started this import is no longer a member of the company, so the remaining rows were not imported.");
+  const reason = stopReason(tenant, plan);
+  if (reason) return refuseImport(envelope.orgId, importId, reason);
   return forImportCompany(envelope.orgId, async (query): Promise<MessageOutcome> => {
     const [imp] = await query<{ status: string; total_rows: number }>(
       "select status, total_rows from imports where org_id = $1 and import_id = $2 and created_by = $3 for update",

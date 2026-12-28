@@ -27,6 +27,7 @@
 //    the starter. Not allowed is a clear error and changes nothing.
 // 7. Nothing here runs at module load: only functions, so the Worker's startup
 //    cost doesn't grow (step 13's first deploy hit the startup limit once).
+import { YOU_AGREE } from "./confirm";
 import { ProtocolError, ProtocolErrorCode, type ServerContext } from "@modelcontextprotocol/server";
 import { InputError } from "./errors";
 import {
@@ -131,7 +132,7 @@ function confirmRequest(row: ReportRow) {
     method: "elicitation/create",
     params: {
       mode: "form",
-      message: `This sales report covers ${months} months (${periodLabel({ from: row.from_month, to: row.to_month })}), more than a year, so it reads a lot of orders. Build it? Answering No cancels it.`,
+      message: `This sales report covers ${months} months (${periodLabel({ from: row.from_month, to: row.to_month })}), more than a year, so it reads a lot of orders. Build it? Answering No cancels it. ${YOU_AGREE}`,
       requestedSchema: {
         type: "object",
         properties: { confirm: { type: "boolean", title: "Build this report", description: "Yes builds it; No cancels it." } },
@@ -153,6 +154,7 @@ function approveRequest(row: ReportRow) {
         `Approve the sales report for ${label}?`,
         ...(r ? [`${r.orders} order(s), ${rupeesOf(r.total_cents)} in total.`] : []),
         "Approving publishes it after a last check that you're still an admin; answering No cancels it.",
+        YOU_AGREE,
       ].join(" "),
       requestedSchema: {
         type: "object",

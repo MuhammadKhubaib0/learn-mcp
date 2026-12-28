@@ -35,6 +35,7 @@
 // 7. Logs carry IDs and counts only, never CSV values.
 import { z } from "zod";
 import { forTenant, type Query } from "./db";
+import { PLANS } from "./billing-rules";
 import { InputError } from "./errors";
 import { todayUtc } from "./create-order";
 import { type TenantContext, TenantEnvelopeSchema, envelopeFor } from "./tenant";
@@ -109,6 +110,8 @@ export function checkRow(cells: string[]): { ok: true; orderDate: string; custom
 export const ImportMessageSchema = z.strictObject({
   envelope: TenantEnvelopeSchema,
   importId: z.uuid(),
+  /** Step 20: the company's plan when the import was started. A lower plan later stops it. */
+  plan: z.enum(PLANS),
   batch: z.number().int().min(1).max(MAX_IMPORT_ROWS / ROWS_PER_MESSAGE),
   rows: z
     .array(z.strictObject({
@@ -143,7 +146,7 @@ export async function startImport(tenant: TenantContext, queue: Queue, csv: stri
   const envelope = envelopeFor(tenant);
   const messages: Array<{ body: ImportMessage }> = [];
   for (let i = 0; i < rows.length; i += ROWS_PER_MESSAGE) {
-    messages.push({ body: { envelope, importId, batch: messages.length + 1, rows: rows.slice(i, i + ROWS_PER_MESSAGE) } });
+    messages.push({ body: { envelope, importId, plan: tenant.plan, batch: messages.length + 1, rows: rows.slice(i, i + ROWS_PER_MESSAGE) } });
   }
   await forTenant(tenant, "write", async (query, t) => {
     await query(

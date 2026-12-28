@@ -2,7 +2,7 @@
 //
 // Two parts, both against the DEPLOYED server, with Claude:
 // 1. Choice-only: reads the tool definitions from the server's tools/list,
-//    sends each of the 30 prompts in evals/cases.json to the Claude API with
+//    sends each of the 32 prompts in evals/cases.json to the Claude API with
 //    those definitions, and scores the FIRST tool the model chooses and its
 //    arguments. Nothing runs: the tool calls are only read.
 // 2. Connector: the read-only cases (connector: true) through the Claude API's

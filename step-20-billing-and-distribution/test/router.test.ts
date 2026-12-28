@@ -68,6 +68,9 @@ describe("databaseUrlFor: a route becomes a connection, with no fallback", { ret
   });
 });
 
+// Step 20: a company with no plan row is on Free.
+const FREE = { plan: "free", monthlyCalls: 100 };
+
 describe.skipIf(!sharedLive)("the tenants catalog (live, shared dev branch)", { retry: LIVE_RETRY }, () => {
   const A = `rt-a-${crypto.randomUUID().slice(0, 8)}`;
   const B = `rt-b-${crypto.randomUUID().slice(0, 8)}`;
@@ -79,15 +82,15 @@ describe.skipIf(!sharedLive)("the tenants catalog (live, shared dev branch)", { 
   }, 60_000);
 
   it("puts a company with no row on the shared tier", async () => {
-    expect(await routeFor(A)).toEqual(SHARED_ROUTE);
+    expect(await routeFor(A)).toEqual({ ...SHARED_ROUTE, ...FREE });
   });
 
   it("routes a company to the binding its row names", async () => {
     await setCatalog(B, "dedicated", "HYPERDRIVE_ENTERPRISE");
-    expect(await routeFor(B)).toEqual({ tier: "dedicated", database: "HYPERDRIVE_ENTERPRISE" });
+    expect(await routeFor(B)).toEqual({ tier: "dedicated", database: "HYPERDRIVE_ENTERPRISE", ...FREE });
     // Moving back is a row change too.
     await setCatalog(B, "shared", null);
-    expect(await routeFor(B)).toEqual(SHARED_ROUTE);
+    expect(await routeFor(B)).toEqual({ ...SHARED_ROUTE, ...FREE });
   });
 
   it("shows each company only its own catalog row, and the connector can't change any", async () => {

@@ -74,7 +74,7 @@ describe("bulk import: the CSV and the message (offline)", () => {
     // fails the strict message schema before anything is looked up.
     const batch = createMessageBatch(IMPORTS_QUEUE, [
       { id: "m1", timestamp: Date.now(), attempts: 1, body: { not: "an import" } },
-      { id: "m2", timestamp: Date.now(), attempts: 1, body: { envelope: { orgId: "a", userId: "b", requestId: "c" }, importId: crypto.randomUUID(), batch: 1, rows: [{ row: 1, cells: [] }], orgId: "other" } },
+      { id: "m2", timestamp: Date.now(), attempts: 1, body: { envelope: { orgId: "a", userId: "b", requestId: "c" }, importId: crypto.randomUUID(), plan: "free", batch: 1, rows: [{ row: 1, cells: [] }], orgId: "other" } },
     ]);
     const ctx = createExecutionContext();
     await worker.queue!(batch as MessageBatch<unknown>, env, ctx);

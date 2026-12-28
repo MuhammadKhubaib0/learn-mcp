@@ -115,7 +115,7 @@ describe("tenantObjectName: Durable Object names", { retry: LIVE_RETRY }, () => 
 });
 
 describe("TenantEnvelope: what background work carries", { retry: LIVE_RETRY }, () => {
-  const tenant: TenantContext = { ...A, role: "admin", tier: "shared", database: "HYPERDRIVE", clientId: "claude", requestId: "req-1" };
+  const tenant: TenantContext = { ...A, role: "admin", tier: "shared", database: "HYPERDRIVE", plan: "free", monthlyCalls: 100, clientId: "claude", requestId: "req-1" };
 
   it("carries exactly the company, the user and the request, nothing else", () => {
     expect(envelopeFor(tenant)).toEqual({ orgId: "orgA", userId: "user1", requestId: "req-1" });
@@ -145,7 +145,7 @@ describe("resolveTenant: one context per request, from the token and the members
   it("builds { orgId, userId, role, tier } from the claims and the current membership", async () => {
     const me = await signUpAndConnect("Context Owner");
     const tenant = await resolveTenant({ sub: me.userId, [ORG_CLAIM]: me.orgId, azp: "claude" }, "req-7", RESOURCE);
-    expect(tenant).toEqual({ orgId: me.orgId, userId: me.userId, role: "admin", tier: "shared", database: "HYPERDRIVE", clientId: "claude", requestId: "req-7" });
+    expect(tenant).toEqual({ orgId: me.orgId, userId: me.userId, role: "admin", tier: "shared", database: "HYPERDRIVE", plan: "free", monthlyCalls: 100, clientId: "claude", requestId: "req-7" });
   });
 
   it("answers 401, with the sign-in pointer, for a token without a company or a user", async () => {
@@ -202,6 +202,9 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
   generate_sales_report: { from_month: "2026-01", to_month: "2026-01" },
   list_recent_events: {},
   get_audit_log: {},
+  // Step 20: the plan and usage (the company comes from the token).
+  get_my_plan: {},
+  upgrade_plan: { plan: "pro" },
 };
 
 const FOREIGN_FIELDS = ["org_id", "orgId", "company_id", "tenant_id", "user_id", "userId"] as const;

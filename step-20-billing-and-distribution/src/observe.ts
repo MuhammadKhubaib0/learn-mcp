@@ -17,6 +17,8 @@ import { InputError } from "./errors";
  * - input: our own check of the input failed (a bad cursor, an unknown product);
  * - forbidden: the caller's role or scope doesn't allow it;
  * - rate_limited: the caller's per-user limit was used up;
+ * - plan_limit: the company has used its plan's calls for the month (step 20);
+ * - confirmation_needed: nothing was done yet, the user has to agree first;
  * - database_unreachable: no connection to Neon after the retries (asleep, network);
  * - timeout: a query ran past the statement timeout;
  * - database_error: any other database failure;
@@ -24,7 +26,7 @@ import { InputError } from "./errors";
  * - internal: a bug of ours (something threw that shouldn't have).
  */
 export type ErrorType =
-  | "validation" | "input" | "forbidden" | "rate_limited"
+  | "validation" | "input" | "forbidden" | "rate_limited" | "plan_limit" | "confirmation_needed"
   | "database_unreachable" | "timeout" | "database_error" | "tool_error" | "internal";
 
 /** The error type of something that was thrown. */

@@ -38,6 +38,7 @@
 import { z } from "zod";
 import { forTenant, type Query } from "./db";
 import { InputError, safeErrorForLog } from "./errors";
+import { PLANS } from "./billing-rules";
 import { type TenantContext, TenantEnvelopeSchema, envelopeFor } from "./tenant";
 
 export const REPORT_WORKFLOW = "learn-mcp-step-20-sales-report";
@@ -84,6 +85,10 @@ export const ReportParamsSchema = z.strictObject({
   reportId: z.uuid(),
   from: MonthSchema,
   to: MonthSchema,
+  /** Step 20: the company's plan when it was started. A lower plan later stops the run. */
+  plan: z.enum(PLANS),
+  /** Step 20: the starter already agreed to the size in the chat, so the run doesn't ask again. */
+  sizeConfirmed: z.boolean(),
 }).refine((p) => periodMonths(p) >= 1 && periodMonths(p) <= MAX_PERIOD_MONTHS, { error: "Bad report period." });
 export type ReportParams = z.infer<typeof ReportParamsSchema>;
 
@@ -94,6 +99,8 @@ export const REFUSED = {
   expired: "Nobody approved this report within 3 days, so it was not published.",
   notConfirmed: "Nobody confirmed this report's size within 3 days, so it was not built.",
   starterGoneAtConfirm: "The person who started this report is no longer a member of the company, so it was cancelled before it was built.",
+  planLower: "The company moved to a lower plan after this report was started, so it was not built.",
+  planLowerAtPublish: "The company moved to a lower plan after this report was started, so it was not published.",
 } as const;
 
 // ---- Adding up a period of orders ----------------------------------------------
@@ -235,6 +242,33 @@ export interface StartedReport {
   already_running: boolean;
 }
 
+/** The period must be in order and not too long. Throws InputError with the fix. */
+export function checkPeriod(period: Period): void {
+  const months = periodMonths(period);
+  if (months < 1) throw new InputError(`The period ends (${period.to}) before it starts (${period.from}).`);
+  if (months > MAX_PERIOD_MONTHS) throw new InputError(`A report can cover at most ${MAX_PERIOD_MONTHS} months; ${periodLabel(period)} is ${months}.`);
+}
+
+type OpenReport = { report_id: string; status: ReportStatus; created_at: Date };
+async function findOpen(query: Query, orgId: string, period: Period): Promise<OpenReport | undefined> {
+  const [open] = await query<OpenReport>(
+    `select report_id, status, created_at from sales_reports
+     where org_id = $1 and period_start = $2::date and period_end = $3::date and status in ${OPEN_SQL}`,
+    [orgId, firstDay(period.from), firstDay(period.to)],
+  );
+  return open;
+}
+const alreadyRunning = (open: OpenReport, period: Period): StartedReport => ({
+  report_id: open.report_id, year: yearOf(period), from_month: period.from, to_month: period.to,
+  created_at: open.created_at.toISOString(), status: open.status, already_running: true,
+});
+
+/** The company's report in progress for this period, if there is one (step 20: it costs nothing extra to return). */
+export async function openReport(tenant: TenantContext, period: Period): Promise<StartedReport | null> {
+  const open = await forReportCompanyAs(tenant, "read", (query) => findOpen(query, tenant.orgId, period));
+  return open ? alreadyRunning(open, period) : null;
+}
+
 /**
  * Starts a report for the caller's company, or returns the one already in
  * progress for that period. The row is committed BEFORE the run starts, so the
@@ -242,20 +276,12 @@ export interface StartedReport {
  * through here, so period_start, period_end and year are always filled
  * (they are NOT NULL from migration 0016).
  */
-export async function startReport(tenant: TenantContext, workflow: Workflow<ReportParams>, period: Period): Promise<StartedReport> {
-  const months = periodMonths(period);
-  if (months < 1) throw new InputError(`The period ends (${period.to}) before it starts (${period.from}).`);
-  if (months > MAX_PERIOD_MONTHS) throw new InputError(`A report can cover at most ${MAX_PERIOD_MONTHS} months; ${periodLabel(period)} is ${months}.`);
+export async function startReport(tenant: TenantContext, workflow: Workflow<ReportParams>, period: Period, sizeConfirmed = false): Promise<StartedReport> {
+  checkPeriod(period);
   const reportId = crypto.randomUUID();
   const year = yearOf(period);
-  const findOpen = (query: Query) =>
-    query<{ report_id: string; status: ReportStatus; created_at: Date }>(
-      `select report_id, status, created_at from sales_reports
-       where org_id = $1 and period_start = $2::date and period_end = $3::date and status in ${OPEN_SQL}`,
-      [tenant.orgId, firstDay(period.from), firstDay(period.to)],
-    );
   const existing = await forReportCompanyAs(tenant, "write", async (query) => {
-    const [open] = await findOpen(query);
+    const open = await findOpen(query, tenant.orgId, period);
     if (open) return open;
     await query(
       `insert into sales_reports (org_id, report_id, created_by, year, period_start, period_end)
@@ -266,16 +292,13 @@ export async function startReport(tenant: TenantContext, workflow: Workflow<Repo
   }).catch(async (error) => {
     // Two starts at the same moment: the unique index lets one in; return that one.
     if ((error as { code?: string }).code !== "23505") throw error;
-    const [open] = await forReportCompanyAs(tenant, "read", findOpen);
+    const open = await forReportCompanyAs(tenant, "read", (query) => findOpen(query, tenant.orgId, period));
     if (!open) throw error;
     return open;
   });
-  if (existing) {
-    return { report_id: existing.report_id, year, from_month: period.from, to_month: period.to,
-      created_at: existing.created_at.toISOString(), status: existing.status, already_running: true };
-  }
+  if (existing) return alreadyRunning(existing, period);
 
-  const params: ReportParams = { envelope: envelopeFor(tenant), reportId, from: period.from, to: period.to };
+  const params: ReportParams = { envelope: envelopeFor(tenant), reportId, from: period.from, to: period.to, plan: tenant.plan, sizeConfirmed };
   try {
     await workflow.create({ id: reportId, params });
   } catch (error) {

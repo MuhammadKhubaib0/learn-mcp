@@ -39,6 +39,8 @@ This is the support guide for the deployed `learn-mcp-step-20` server. It says w
 | `input` | Our own check of the input failed (an unknown product, a bad cursor). | Usually fine: the model got a clear message and can fix it. |
 | `forbidden` | Role or scope refused. | The caller's role in the company, and the scopes on their consent. |
 | `rate_limited` | Per-user limit reached. | Whether one client is looping. |
+| `plan_limit` | The company has used its plan's calls for the month (step 20). | Expected. `get_my_plan` shows the count and when it starts again. |
+| `confirmation_needed` | Nothing was done yet: the user has to agree first. | Nothing: the answer is the next call. |
 | `database_unreachable` | No connection to Neon after three tries. | Neon's status and the branch's compute (asleep?), then the network. |
 | `timeout` | A query ran past the statement timeout. | The trace: which query span is slow. |
 | `database_error` | Any other database failure. | The `database_error` line just before it (it has the SQLSTATE code). |
@@ -107,6 +109,6 @@ In the Cloudflare dashboard: **Workers & Pages → learn-mcp-step-20 → Observa
 
 1. **Calls are slow or fail with `database_unreachable`.** Neon's compute was asleep, or the network dropped. Check the `neon_connect_failed` lines (`attempt` 1 to 3, `ms`) and the trace's `stockroom.db.connect` span. If the first call after a quiet spell is slow and the next ones are fast, it was the compute waking up. If every call fails, check Neon's status page and the branch's endpoint in the Neon console.
 2. **A client says "not allowed" (`refused` / `forbidden`).** Check the caller's role in the company (`list_company_members`) and the scopes on their consent. Scope enforcement is on: a client whose token lacks a scope gets `insufficient_scope`.
-3. **`limited` / `rate_limited`.** One user went over the per-user limit (20 writes a minute, or the read limits). Look for one `userId` with many `tool_call` lines in a minute: usually a client retrying in a loop.
+3. **`limited` / `rate_limited`.** One user went over the per-user limit (20 writes a minute, or the read limits). Look for one `userId` with many `tool_call` lines in a minute: usually a client retrying in a loop. `limited` / `plan_limit` is different: the whole company has used its plan's calls for the month. A `usage_error` line means the counter couldn't be reached; those calls are refused, not let through.
 4. **An import never finishes, or rows go missing.** Search `kind = import_batch` for the import's `requestId`. `outcome = retry` lines with an `errorType` show a passing problem that will be retried; an `import_dead_letter` line means a batch used up its retries, and its rows are marked failed so the import still finishes. `get_import_status` tells the person which rows failed and why.
 5. **A report is stuck.** `get_report_status` says which step it's on. If it's waiting for approval, that's normal (up to 3 days). Otherwise search `kind = report_run` for its `requestId`: `failed` with an `errorType` says which kind of failure, and the Workflow's page in the dashboard (**Workflows → learn-mcp-step-20-sales-report**) shows each step and its retries.

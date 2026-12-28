@@ -572,7 +572,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
         { orgId: co.b.orgId, userId: co.a.userId, requestId: crypto.randomUUID() },
         { orgId: co.a.orgId, userId: co.b.userId, requestId: crypto.randomUUID() },
       ]) {
-        expect(await handleImportMessage({ envelope, importId, batch: 1, rows })).toMatchObject({ kind: "refused" });
+        expect(await handleImportMessage({ envelope, importId, plan: "free", batch: 1, rows })).toMatchObject({ kind: "refused" });
       }
       expect(await bOrderCount()).toBe(before);
       const keyLike = `imp_${importId.replaceAll("-", "")}_%`;
@@ -602,7 +602,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
       const before = await bOrderCount();
       const outcome = await handleImportMessage({
         envelope: { orgId: co.a.orgId, userId: co.a.userId, requestId: crypto.randomUUID() },
-        importId: bImport, batch: 1, rows: [{ row: 2, cells: ["2026-10-02", "C001", "P001", "1"] }],
+        importId: bImport, plan: "free", batch: 1, rows: [{ row: 2, cells: ["2026-10-02", "C001", "P001", "1"] }],
       });
       expect(outcome).toEqual({ kind: "no_import" });
       expect(await bOrderCount()).toBe(before);
@@ -618,7 +618,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
     const startAndBuild = async (as: typeof asA, year: number) => {
       const wf = await introspectWorkflow(env.SALES_REPORT);
       try {
-        const started = await as(() => callTool("start_sales_report", { year }));
+        const started = await as(() => callConfirmed("start_sales_report", { year }));
         expect(started.isError, JSON.stringify(started)).toBeFalsy();
         const [run] = await wf.get();
         await run!.waitForStepResult({ name: "save-report" });
@@ -655,7 +655,7 @@ describe.skipIf(!bothLive)("cross-tenant: company A (shared tier) tries to reach
         { orgId: co.a.orgId, userId: co.b.userId, requestId: crypto.randomUUID() },
       ]) {
         const reportId = crypto.randomUUID();
-        const params = { envelope, reportId, from: "2026-01", to: "2026-12" };
+        const params = { envelope, reportId, from: "2026-01", to: "2026-12", plan: "free", sizeConfirmed: true };
         // The params themselves are valid, so the only thing that can refuse this
         // run is the envelope check (the starter isn't a member of that company),
         // never a bad-params "no_report".

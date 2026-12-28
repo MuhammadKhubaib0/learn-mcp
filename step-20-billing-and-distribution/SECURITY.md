@@ -9,7 +9,7 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 - **One Worker** serves `/mcp` (Streamable HTTP, protocol 2026-07-28), the OAuth endpoints (`/api/auth/*`, Better Auth with its MCP and organization plugins), the sign-in pages, and the well-known metadata.
 - **It holds 29 tools:** 14 that only read, and 15 that write. 5 of the writers are marked destructive: `update_company_settings`, `update_company_playbook`, `remove_member`, `add_policy_document` and `clear_draft`.
 - **It also has** resources and prompts (step 3), skills (step 10), MCP Apps widgets (step 9 on), the Tasks extension (step 14) and the Events extension (step 15).
-- **Background work:** a Durable Object per person (`UserState`: drafts and the rate limit) and per company (`CompanyEvents`: subscriptions and the outbox safety net), two queues with dead-letter queues (imports, events), and a Workflow (sales reports).
+- **Background work:** a Durable Object per person (`UserState`: drafts and the rate limit) and per company (`CompanyEvents`: subscriptions and the outbox safety net; `CompanyUsage`, step 20: the month's tool calls), two queues with dead-letter queues (imports, events), and a Workflow (sales reports).
 - **Data:**
   - D1 holds sign-in data only;
   - Workers KV caches company settings;
@@ -110,6 +110,8 @@ The ranking is likelihood × impact for this server as it is today, before step 
 - **Its limit:** it's not a separate login. The connection still belongs to `stockroom_app`, so code on that connection could run `RESET ROLE` (or `SET ROLE stockroom_app`) and get the connector's rights back. It protects against mistakes, not against code that sets out to undo it. A separate login role with its own Hyperdrive config would close that gap.
 
 ### Why only the expensive reads are rate-limited (R11)
+
+> Step 20: this is about the per-minute limits. Every counted tool call now also makes one request to the company's `CompanyUsage` object (two when a call is given back), because a plan's limit has to see every call.
 
 Each limit check is one request to the caller's `UserState` Durable Object. The Workers Free plan allows **100,000 Durable Object requests a day** (checked on Cloudflare's pricing page). Limiting every read would spend that allowance on cheap calls (`whoami`, `view_draft`, `list_orders`), which cost little and can't run up a bill. So only these are limited:
 - searches, which embed each question with Workers AI (**10,000 free neurons a day**);

@@ -59,7 +59,11 @@ import { MAX_TTL_MS, MIN_TTL_MS, companyEvents } from "./company-events";
 import { checkCallbackUrl, checkCallbackUrlShape, parseWhsec, verifyCallback } from "./webhooks";
 import { type HasTenant, type TenantContext, envelopeFor, tenantNames, tenantOf } from "./tenant";
 import { expectEvents, publishEvents } from "./outbox";
-import { WHO_AGREES, confirm, confirmFields, verifyRequestState } from "./confirm";
+import { WHO_AGREES, askToOpen, confirm, confirmFields, verifyRequestState } from "./confirm";
+import { planOffers, upgradeLink } from "./billing";
+import { LARGE_REPORT_CALLS, LARGE_REPORT_MONTHS, NEVER_BLOCKED_TOOLS, PAID_PLANS, PLANS, UNCOUNTED_TOOLS } from "./billing-rules";
+import { type Taken, companyUsage, resetsAt } from "./company-usage";
+import { PLAN_NAMES, calls, isGivenBack, planLimitMessage, resetText, takeCalls } from "./plan-limit";
 import { readAudit, recordAudit } from "./audit";
 import { MEMBERS_LIMIT, listCompanyMembers } from "./members";
 import { InputError, safeErrorForLog } from "./errors";
@@ -84,7 +88,7 @@ import { DRAFT_MAX_LINES, WRITE_LIMIT, userState, type ReadBucket } from "./user
 import { type PricedDraft, checkDraftIds, priceDraft } from "./drafts";
 import {
   APPROVAL_WAIT, MAX_PERIOD_MONTHS, MonthSchema, REPORT_STATUSES, TOP_N, approveReport, getReportStatus, periodLabel,
-  periodOfYear, rupeesOf, startReport,
+  checkPeriod, openReport, periodMonths, periodOfYear, rupeesOf, startReport, type Period, type StartedReport,
 } from "./reports";
 import {
   RATE_LIMITED_CODE, TASKS_EXTENSION, cancelTask, clientDeclaresTasks, createTaskResult, getTask, requireTasksCapability, updateTask,
@@ -140,6 +144,7 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "start_sales_report",
   "approve_report",
   "generate_sales_report",
+  "upgrade_plan",
 ]);
 
 /**
@@ -169,6 +174,7 @@ export const LIMITED_READS: Readonly<Record<string, ReadBucket>> = {
   get_report_status: "poll",
   get_import_status: "poll",
   list_recent_events: "poll",
+  get_my_plan: "poll",
   "tasks/get": "poll",
   "events/poll": "poll",
 };
@@ -265,6 +271,7 @@ export function withTenant<A, R extends { isError?: boolean; content: Array<{ ty
     const started = Date.now();
     let outcome: Outcome = "threw";
     let errorType: ErrorType | null = "internal";
+    let taken: Taken | undefined;
     try {
       // The rate limit comes first, before any database work, in the caller's
       // own UserState (named from the token, like the draft).
@@ -283,17 +290,41 @@ export function withTenant<A, R extends { isError?: boolean; content: Array<{ ty
           return readLimitError(slot.retryAfterSeconds);
         }
       }
+      // Step 20: then the company's plan. The limit was read from our database
+      // for this request, and the call is counted in the same step as the check.
+      if (!UNCOUNTED_TOOLS.has(tool)) {
+        try {
+          taken = await span("do.plan_usage", { tool, orgId: tenant.orgId, userId: tenant.userId }, () => takeCalls(tenant, 1, NEVER_BLOCKED_TOOLS.has(tool)));
+        } catch (error) {
+          // Not counted means not run: a counter that is down must not make every plan unlimited.
+          outcome = "error";
+          console.error(JSON.stringify({ event: "usage_error", tool, ...logFields(tenant), ...safeErrorForLog(error) }));
+          return toolError("Your company's usage couldn't be checked just now, so nothing was run. Try again in a minute.");
+        }
+        if (!taken.ok) {
+          outcome = "limited";
+          errorType = "plan_limit";
+          return toolError(await planLimitMessage(tenant, taken.used));
+        }
+      }
       const result = await handler(args, tenant, ctx);
       outcome = (result as { resultType?: string }).resultType === "input_required" ? "input_required"
         : !result.isError ? "ok" : result.content[0]?.text.startsWith(NOT_ALLOWED) ? "refused" : "error";
       errorType = outcome === "refused" ? "forbidden" : outcome === "error" ? (errorTypeOfResult(result) ?? "tool_error") : null;
+      if (errorType === "plan_limit") outcome = "limited";
       return markUntrusted(tool, result);
     } catch (error) {
       errorType = errorTypeOf(error);
       console.error(JSON.stringify({ event: "tool_threw", tool, ...logFields(tenant), errorType, ...safeErrorForLog(error) }));
       return toolError("Something went wrong on our side. Nothing was changed. Try again in a minute.");
     } finally {
-      if (outcome === "limited") errorType = "rate_limited";
+      if (outcome === "limited" && errorType !== "plan_limit") errorType = "rate_limited";
+      // A question, or a failure of ours, isn't a call the company pays for.
+      if (taken?.ok && (outcome === "input_required" || outcome === "threw" || isGivenBack(errorType))) {
+        await companyUsage(tenant).giveBack(taken.month, 1).catch((error: unknown) => {
+          console.error(JSON.stringify({ event: "usage_error", tool, ...logFields(tenant), ...safeErrorForLog(error) }));
+        });
+      }
       const ms = Date.now() - started;
       console.log(JSON.stringify({ event: "tool_call", tool, ...logFields(tenant), outcome, errorType, traceId: currentTraceId() ?? null, ms }));
       // Step 16: the audit row, written after the response (src/audit.ts).
@@ -398,7 +429,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-20",
-    version: "0.14.0",
+    version: "0.15.0",
   }, {
     // Step 17: a short tool-choice guide for the client (see SERVER_INSTRUCTIONS).
     instructions: SERVER_INSTRUCTIONS,
@@ -1107,7 +1138,7 @@ export function createServer(): McpServer {
         page = await listCompanyMembers(tenant.orgId);
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "list_company_members", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The member list is not available right now. Nothing was listed. Try again in a minute.");
+        return withErrorType(toolError("The member list is not available right now. Nothing was listed. Try again in a minute."), errorTypeOf(error));
       }
       const lines = page.members.map((m) => `- ${m.name} <${m.email}>, ${m.role}, joined ${m.joinedAt.slice(0, 10)} (${m.userId})`);
       const more = page.truncated ? `\nOnly the first ${MEMBERS_LIMIT} members are shown.` : "";
@@ -1147,7 +1178,7 @@ export function createServer(): McpServer {
         companies = await listMyCompanies(tenant);
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "list_my_companies", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("Your company list is not available right now. Try again in a minute.");
+        return withErrorType(toolError("Your company list is not available right now. Try again in a minute."), errorTypeOf(error));
       }
       const how_to_switch = companies.length > 1
         ? "This connection stays in its current company. To work in another one, disconnect and reconnect this app, and pick that company when you sign in."
@@ -1385,7 +1416,7 @@ export function createServer(): McpServer {
         now = await previewInvite(tenant, invitee);
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "invite_member", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The invitation couldn't be checked just now. Nothing was changed. Try again in a minute.");
+        return withErrorType(toolError("The invitation couldn't be checked just now. Nothing was changed. Try again in a minute."), errorTypeOf(error));
       }
       if (now.kind === "already_member") return toolError(`${now.email} is already a member of your company. Nothing was changed.`);
       const what = now.kind === "new"
@@ -1403,7 +1434,7 @@ export function createServer(): McpServer {
         result = await inviteMember(tenant, invitee, role);
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "invite_member", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The invitation couldn't be saved just now. Nothing was changed. Try again in a minute.");
+        return withErrorType(toolError("The invitation couldn't be saved just now. Nothing was changed. Try again in a minute."), errorTypeOf(error));
       }
       if (result.kind === "already_member") {
         return toolError(`${result.email} is already a member of your company. Nothing was changed.`);
@@ -1446,7 +1477,7 @@ export function createServer(): McpServer {
         result = await removeMember(tenant, target);
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "remove_member", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The member couldn't be removed just now. Nothing was changed. Try again in a minute.");
+        return withErrorType(toolError("The member couldn't be removed just now. Nothing was changed. Try again in a minute."), errorTypeOf(error));
       }
       switch (result.kind) {
         case "self":
@@ -1530,7 +1561,7 @@ export function createServer(): McpServer {
         embedded = await embed(env, doc.passages.map((p) => textToEmbed(doc.title, p.content)));
       } catch (error) {
         console.error(JSON.stringify({ event: "embedding_error", tool: "add_policy_document", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The rules couldn't be embedded just now (the embeddings model didn't answer). Nothing was changed. Try again in a minute.");
+        return withErrorType(toolError("The rules couldn't be embedded just now (the embeddings model didn't answer). Nothing was changed. Try again in a minute."), errorTypeOf(error));
       }
       // 4) One write transaction: upsert the document, delete its old rules, insert the new ones.
       const result = await fromDatabase("add_policy_document", tenant, "write", (query, t) =>
@@ -1782,7 +1813,7 @@ export function createServer(): McpServer {
       } catch (error) {
         if (error instanceof InputError) return toolError(error.message);
         console.error(JSON.stringify({ event: "import_start_failed", tool: "bulk_import_orders", ...logFields(tenant), ...safeErrorForLog(error) }));
-        return toolError("The import couldn't be started just now. Nothing was imported. Try again in a minute.");
+        return withErrorType(toolError("The import couldn't be started just now. Nothing was imported. Try again in a minute."), errorTypeOf(error));
       }
       return {
         structuredContent: { ...started, status: "queued" as const },
@@ -1861,7 +1892,7 @@ export function createServer(): McpServer {
   const reportProblem = (tool: string, tenant: TenantContext, error: unknown, what: string) => {
     if (error instanceof InputError) return toolError(error.message);
     console.error(JSON.stringify({ event: "report_tool_failed", tool, ...logFields(tenant), ...safeErrorForLog(error) }));
-    return toolError(`${what} Try again in a minute.`);
+    return withErrorType(toolError(`${what} Try again in a minute.`), errorTypeOf(error));
   };
 
   server.registerTool(
@@ -1869,11 +1900,12 @@ export function createServer(): McpServer {
     {
       title: "Start a year-end sales report",
       description:
-        `Starts building the year-end sales report for the signed-in user's company, as a background job, and answers at once with a report_id. The report adds up the year's orders: totals by month, the top ${TOP_N} products and the top ${TOP_N} customers. Building it takes from a few seconds to a few minutes; check on it with get_report_status. When it's built it waits for a company admin to approve it with approve_report (for up to ${APPROVAL_WAIT}), and only then is it published. If the company already has a report for that year being built or waiting for approval, it returns that one instead of starting a second. Any member of the company may start one.`,
+        `Starts building the year-end sales report for the signed-in user's company, as a background job, and answers at once with a report_id. The report adds up the year's orders: totals by month, the top ${TOP_N} products and the top ${TOP_N} customers. Building it takes from a few seconds to a few minutes; check on it with get_report_status. When it's built it waits for a company admin to approve it with approve_report (for up to ${APPROVAL_WAIT}), and only then is it published. If the company already has a report for that year being built or waiting for approval, it returns that one instead of starting a second. Any member of the company may start one. A year uses ${LARGE_REPORT_CALLS} of the company's monthly tool calls, so it asks the user to confirm first.`,
       inputSchema: strictInput("start_sales_report", {
         year: z.int().min(2000).max(2100)
           .refine((y) => y <= thisYear(), { error: "The year can't be in the future." })
           .describe("The calendar year to report on, e.g. 2026."),
+        ...confirmFields,
       }, " The company and the user come from the sign-in."),
       outputSchema: z.object({
         report_id: z.string(),
@@ -1884,11 +1916,14 @@ export function createServer(): McpServer {
       // Starts a new job (or returns the open one); never changes or removes data.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    withTenant("start_sales_report", async ({ year }, tenant) => {
+    withTenant("start_sales_report", async (args, tenant, ctx) => {
+      const { year } = args;
       let started;
       try {
         // Step 13's year is the period January..December (migration 0016 needs both ends).
-        started = await startReport(tenant, env.SALES_REPORT, periodOfYear(year));
+        const report = await startCountedReport("start_sales_report", args, tenant, ctx, periodOfYear(year));
+        if (!report.ok) return report.result;
+        started = report.started;
       } catch (error) {
         return reportProblem("start_sales_report", tenant, error, "The report couldn't be started just now. Nothing was built.");
       }
@@ -2061,10 +2096,156 @@ export function createServer(): McpServer {
     }),
   );
 
+  registerPlanTools(server);
   registerReportTask(server, reportProblem);
   registerEvents(server);
   logInvalidInput(server);
   return server;
+}
+
+/**
+ * Step 20: the company's plan and usage, and how an admin starts an upgrade.
+ * Neither tool takes a payment or changes a plan: the payment happens on
+ * Stripe's page, and only Stripe's signed webhook changes the plan (src/billing.ts).
+ */
+function registerPlanTools(server: McpServer) {
+  const PlanSchema = z.object({
+    plan: z.enum(PLANS), name: z.string(), monthly_price_usd: z.number(), monthly_calls: z.number(),
+  });
+
+  registerAppTool(
+    server,
+    "get_my_plan",
+    {
+      title: "Show our plan and usage",
+      description:
+        "Shows which Stockroom plan the signed-in user's company is on, how many tool calls it has used this month, how many are left and when the count starts again, plus the bigger plans with their prices. The count is for the whole company, not one person. Use it for questions about the plan, usage, limits or prices, and to check whether an upgrade has gone through. It never uses up a call and works at the limit. Its screen is a small plan card, so keep your text reply short. To start an upgrade, use upgrade_plan (admins only).",
+      inputSchema: strictInput("get_my_plan", {}, " The company comes from the sign-in."),
+      outputSchema: z.object({
+        plan: z.enum(PLANS),
+        plan_name: z.string(),
+        month: z.string().describe("The month being counted, YYYY-MM in UTC."),
+        used: z.number(),
+        monthly_calls: z.number().describe("The plan's limit for the whole company."),
+        left: z.number(),
+        resets_at: z.string().describe("When the count starts again, in UTC."),
+        can_upgrade: z.boolean().describe("True when this user can start an upgrade with upgrade_plan."),
+        bigger_plans: z.array(PlanSchema),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS["plan-card"] } },
+    },
+    withTenant("get_my_plan", async (_args, tenant) => {
+      const [{ month, used }, { plans, subscribed }] = await Promise.all([companyUsage(tenant).read(), planOffers(tenant)]);
+      const limit = tenant.monthlyCalls;
+      const left = Math.max(0, limit - used);
+      const bigger = plans.filter((p) => PLANS.indexOf(p.plan) > PLANS.indexOf(tenant.plan));
+      const can_upgrade = tenant.role === "admin" && !subscribed && bigger.length > 0;
+      const lines = [
+        `Your company is on the ${PLAN_NAMES[tenant.plan]} plan. This month it has used ${used.toLocaleString("en-US")} of ${calls(limit)}; ${left.toLocaleString("en-US")} left. The count starts again on ${resetText(month)}.`,
+        ...bigger.map((p) => `- ${p.name}: $${p.monthly_price_usd} a month, ${calls(p.monthly_calls)}`),
+        ...(bigger.length === 0 ? []
+          : can_upgrade ? ["To upgrade, use upgrade_plan."]
+          : tenant.role !== "admin" ? ["Only a company admin can upgrade the plan."]
+          : ["Changing a paid plan isn't possible from here yet. Contact Stockroom."]),
+      ];
+      return {
+        structuredContent: { plan: tenant.plan, plan_name: PLAN_NAMES[tenant.plan], month, used, monthly_calls: limit, left, resets_at: resetsAt(month).toISOString(), can_upgrade, bigger_plans: bigger },
+        content: [{ type: "text" as const, text: lines.join("\n") }],
+      };
+    }),
+  );
+
+  server.registerTool(
+    "upgrade_plan",
+    {
+      title: "Upgrade our plan",
+      description:
+        "Starts an upgrade of the signed-in user's company to the Pro or Team plan. It gives the user a link to a payment page that opens outside the chat; it takes no payment itself. Use it only when the user asks to upgrade or buy a plan, and never ask for card details in the chat. The plan changes only when the payment company confirms the payment, so don't say it has changed until get_my_plan shows it. Only company admins may use it; a member is told to ask an admin. A company that already pays can't change plan here. For the current plan, usage or prices, use get_my_plan.",
+      inputSchema: strictInput("upgrade_plan", {
+        plan: z.enum(PAID_PLANS).describe("The plan to buy: pro or team."),
+      }, " The company comes from the sign-in."),
+      outputSchema: z.object({
+        requested_plan: z.enum(PAID_PLANS),
+        current_plan: z.enum(PLANS).describe("The plan in force now."),
+        status: z.enum(["link_ready", "page_opened", "declined", "active"]),
+        upgrade_url: z.string().nullable().describe("The link to give the user, when their app didn't open it itself."),
+      }),
+      // It changes nothing by itself, but it starts a purchase, so it isn't marked read-only.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    withTenant("upgrade_plan", async (args, tenant, ctx) => {
+      const { plan } = args;
+      if (tenant.role !== "admin") {
+        return toolError(`${NOT_ALLOWED}: only company admins can upgrade the plan, and you're a member. Nothing was changed. Ask one of your company's admins.`);
+      }
+      const answer = (status: "link_ready" | "page_opened" | "declined" | "active", text: string, upgrade_url: string | null = null) => ({
+        structuredContent: { requested_plan: plan, current_plan: tenant.plan, status, upgrade_url },
+        content: [{ type: "text" as const, text }],
+      });
+      // Read from our database for this request: true only once Stripe's webhook has said so.
+      if (tenant.plan === plan) return answer("active", `Your company is on the ${PLAN_NAMES[plan]} plan now, with ${calls(tenant.monthlyCalls)} a month.`);
+      const { plans, subscribed } = await planOffers(tenant);
+      if (subscribed) return toolError("Your company already has a paid plan, and changing it isn't possible from here yet. Nothing was changed. Contact Stockroom.");
+      const offer = plans.find((p) => p.plan === plan)!;
+      const what = `Upgrade your company to ${offer.name}: $${offer.monthly_price_usd} a month for ${calls(offer.monthly_calls)}.`;
+      const later = `The plan changes when the payment is confirmed, usually within a minute; check with get_my_plan.`;
+
+      const asked = await askToOpen(ctx, {
+        tool: "upgrade_plan", args, url: () => upgradeLink(tenant, plan),
+        message: `${what} This opens the payment page in your browser. Card details are entered there, never in this chat.`,
+      });
+      if (asked.kind === "ask") return asked.result as unknown as ReturnType<typeof toolError>;
+      if (asked.kind === "refused") return asked.result;
+      if (asked.kind === "answered") {
+        return asked.accepted
+          ? answer("page_opened", `The user agreed to open the payment page. That doesn't mean they have paid. ${later}`)
+          : answer("declined", "The user chose not to open the payment page. Nothing was changed.");
+      }
+      const url = await upgradeLink(tenant, plan);
+      return answer("link_ready", `${what} Give the user this link to the payment page: ${url}\nIt opens outside the chat, works for 30 minutes and only for this user. ${later}`, url);
+    }),
+  );
+}
+
+/**
+ * Step 20: starts a report, for both report tools. One of LARGE_REPORT_MONTHS or
+ * more uses LARGE_REPORT_CALLS of the company's month, so the user is told how
+ * much and agrees first. withTenant has already taken one of those calls. A
+ * report already in progress for the period is returned with no extra calls.
+ */
+async function startCountedReport(tool: string, args: Record<string, unknown>, tenant: TenantContext, ctx: ServerContext, period: Period):
+  Promise<{ ok: true; started: StartedReport } | { ok: false; result: ReturnType<typeof toolError> }> {
+  checkPeriod(period);
+  const months = periodMonths(period);
+  if (months < LARGE_REPORT_MONTHS) return { ok: true, started: await startReport(tenant, env.SALES_REPORT, period) };
+  const open = await openReport(tenant, period);
+  if (open) return { ok: true, started: open };
+
+  const extra = LARGE_REPORT_CALLS - 1;
+  const limit = tenant.monthlyCalls;
+  // `used` here is without this call, so it matches what get_my_plan shows.
+  const tooFew = async (used: number) =>
+    ({ ok: false as const, result: withErrorType(toolError(await planLimitMessage(tenant, used, LARGE_REPORT_CALLS)), "plan_limit") });
+  const used = Math.max(0, (await companyUsage(tenant).read()).used - 1);
+  if (used + LARGE_REPORT_CALLS > limit) return tooFew(used);
+  const share = (LARGE_REPORT_CALLS / limit) * 100;
+  const summary =
+    `Build the sales report for ${periodLabel(period)}. It covers ${months} months, so it uses ${LARGE_REPORT_CALLS} of your company's ${limit.toLocaleString("en-US")} tool calls for this month ` +
+    `(${Number(share.toPrecision(2))}%). ${calls(limit - used)} left now.`;
+  const confirmed = await confirm(ctx, tenant, { tool, args, summary });
+  if (!confirmed.ok) return { ok: false, result: confirmed.result as unknown as ReturnType<typeof toolError> };
+
+  const taken = await takeCalls(tenant, extra);
+  if (!taken.ok) return tooFew(Math.max(0, taken.used - 1));
+  let started: StartedReport | undefined;
+  try {
+    started = await startReport(tenant, env.SALES_REPORT, period, true);
+    return { ok: true, started };
+  } finally {
+    // Not started, or someone else started the same one a moment before.
+    if (!started || started.already_running) await companyUsage(tenant).giveBack(taken.month, extra);
+  }
 }
 
 /**
@@ -2091,22 +2272,26 @@ function registerReportTask(
     {
       title: "Generate a sales report (as a task)",
       description:
-        `Builds a sales report for the signed-in user's company over a period of whole months (at most ${MAX_PERIOD_MONTHS}), as a background job: totals by month, the top ${TOP_N} products and the top ${TOP_N} customers. A client that supports MCP Tasks gets a task to follow until the report is finished. Other clients get a report_id at once; check it with get_report_status. When it's built it waits for a company admin to approve it (for up to ${APPROVAL_WAIT}), and only then is it published. If the company already has a report for the same period in progress, it returns that one instead of starting a second. Any member of the company may start one.`,
+        `Builds a sales report for the signed-in user's company over a period of whole months (at most ${MAX_PERIOD_MONTHS}), as a background job: totals by month, the top ${TOP_N} products and the top ${TOP_N} customers. A client that supports MCP Tasks gets a task to follow until the report is finished. Other clients get a report_id at once; check it with get_report_status. When it's built it waits for a company admin to approve it (for up to ${APPROVAL_WAIT}), and only then is it published. If the company already has a report for the same period in progress, it returns that one instead of starting a second. Any member of the company may start one. A period of ${LARGE_REPORT_MONTHS} months or more uses ${LARGE_REPORT_CALLS} of the company's monthly tool calls, so it asks the user to confirm first.`,
       inputSchema: strictInput("generate_sales_report", {
         from_month: MonthSchema.describe("The first month to include, as YYYY-MM, e.g. 2026-01."),
         to_month: MonthSchema.describe("The last month to include, as YYYY-MM, e.g. 2026-12. Not in the future."),
+        ...confirmFields,
       }, " The company and the user come from the sign-in."),
       // Starts a new job (or returns the open one); never changes or removes data.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       // The TaskStatus screen (step 14): progress, then the report. Display only.
       _meta: { ui: { resourceUri: WIDGET_URIS["task-status"] } },
     },
-    withTenant("generate_sales_report", async ({ from_month, to_month }, tenant, ctx) => {
+    withTenant("generate_sales_report", async (args, tenant, ctx) => {
+      const { from_month, to_month } = args;
       const period = { from: from_month, to: to_month };
       if (to_month > thisMonth()) return toolError(`to_month (${to_month}) is in the future. Use ${thisMonth()} or earlier.`);
       let started;
       try {
-        started = await startReport(tenant, env.SALES_REPORT, period);
+        const report = await startCountedReport("generate_sales_report", args, tenant, ctx, period);
+        if (!report.ok) return report.result;
+        started = report.started;
       } catch (error) {
         return reportProblem("generate_sales_report", tenant, error, "The report couldn't be started just now. Nothing was built.");
       }

@@ -55,6 +55,17 @@ export async function upgradeLink(tenant: TenantContext, plan: PaidPlan): Promis
   return `${BASE}/upgrade?link=${await sealUpgradeLink({ orgId: tenant.orgId, userId: tenant.userId, plan })}`;
 }
 
+export type PlanOffer = { plan: PlanId; name: string; monthly_price_usd: number; monthly_calls: number };
+/** Every plan and its price, and whether this company already has a subscription that Stripe could charge. */
+export function planOffers(tenant: TenantContext): Promise<{ plans: PlanOffer[]; subscribed: boolean }> {
+  return asBilling(tenant.orgId, "read", async (query) => {
+    const plans = await query<PlanOffer>(
+      "select plan, name, monthly_price_cents / 100.0::float8 as monthly_price_usd, monthly_calls from plans order by monthly_price_cents");
+    const current = await companyPlan(query, tenant.orgId);
+    return { plans, subscribed: current !== undefined && stillAtStripe(current.status) };
+  });
+}
+
 type Refusal = { ok: false; status: number; message: string; signIn?: boolean };
 const refuse = (status: number, message: string, signIn = false): Refusal => ({ ok: false, status, message, signIn });
 

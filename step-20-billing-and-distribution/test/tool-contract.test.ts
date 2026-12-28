@@ -4,7 +4,7 @@
 // reads to choose a tool. Unit and integration tests don't notice when one is
 // renamed, dropped, or loses a hint; a client would, after release. This file
 // pins the contract so any change to it is a deliberate, reviewed edit here:
-// - the exact list of 30 tools;
+// - the exact list of 32 tools;
 // - every tool has a title, a description within a budget, an output schema
 //   and all four annotations;
 // - read-only tools are never destructive; every destructive tool asks for a
@@ -47,15 +47,16 @@ const handlers = () => Object.entries((createServer() as unknown as { _registere
 const TOOLS = [
   "add_policy_document", "add_to_draft", "answer_business_question", "approve_report", "bulk_import_orders",
   "clear_draft", "compare_designs", "create_order", "describe_schema", "find_products",
-  "generate_sales_report", "get_audit_log", "get_company_settings", "get_import_status", "get_report_status",
+  "generate_sales_report", "get_audit_log", "get_company_settings", "get_import_status", "get_my_plan", "get_report_status",
   "get_sales_summary", "invite_member", "list_company_members", "list_my_companies", "list_orders",
   "list_recent_events", "open_order_form", "remove_member", "search_sales_policy", "start_sales_report",
-  "submit_draft", "update_company_playbook", "update_company_settings", "view_draft", "whoami",
+  "submit_draft", "update_company_playbook", "update_company_settings", "upgrade_plan", "view_draft", "whoami",
 ];
 
 // The tools that need the person's confirmation: six from step 16 (prompt 4),
 // and invite_member from step 18 (REVIEW.md, "Review 1"): it gives access.
-const CONFIRMED = ["add_policy_document", "bulk_import_orders", "clear_draft", "invite_member", "remove_member", "update_company_playbook", "update_company_settings"];
+// Step 20 adds the two report tools: a year or more uses 20 of the month's calls.
+const CONFIRMED = ["add_policy_document", "bulk_import_orders", "clear_draft", "generate_sales_report", "invite_member", "remove_member", "start_sales_report", "update_company_playbook", "update_company_settings"];
 
 // Which screen each tool opens (MCP Apps, step 9 onward).
 const SCREENS: Record<string, string> = {
@@ -68,10 +69,11 @@ const SCREENS: Record<string, string> = {
   get_import_status: WIDGET_URIS["kpi-card"],
   get_report_status: WIDGET_URIS["task-status"],
   generate_sales_report: WIDGET_URIS["task-status"],
+  get_my_plan: WIDGET_URIS["plan-card"],
 };
 
 // A description is a prompt for the model: long enough to say when to use the
-// tool and when not to, short enough that 30 of them stay cheap in context.
+// tool and when not to, short enough that 32 of them stay cheap in context.
 const MIN_DESCRIPTION = 150;
 const MAX_DESCRIPTION = 1200;
 const MAX_TITLE = 60;
@@ -80,7 +82,7 @@ const MAX_TITLE = 60;
 const NO_OUTPUT_SCHEMA = ["generate_sales_report"];
 
 describe("the tool contract (offline)", () => {
-  it("1. the server registers exactly these 30 tools", () => {
+  it("1. the server registers exactly these 32 tools", () => {
     expect(tools().map(([name]) => name).sort()).toEqual([...TOOLS].sort());
   });
 
@@ -114,7 +116,7 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("5. the confirmed tools are exactly these seven, and every destructive tool is one of them", () => {
+  it("5. the confirmed tools are exactly these nine, and every destructive tool is one of them", () => {
     const confirmed = tools().filter(([, t]) => t.inputSchema?.shape && "confirmation_token" in t.inputSchema.shape).map(([n]) => n).sort();
     expect(confirmed).toEqual([...CONFIRMED].sort());
     // 0.12.1: invite_member says who confirms, so a client doesn't wait for the invited person.

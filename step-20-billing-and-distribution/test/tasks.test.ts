@@ -41,10 +41,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { introspectWorkflow } from "cloudflare:test";
 import { LIVE_RETRY } from "./live-retry";
-import { TASKS_CAPS, asUser, callTool, modernRaw } from "./mcp-client";
+import { TASKS_CAPS, asUser, callConfirmed, callTool, modernRaw } from "./mcp-client";
 import { type Connected, connect, signUpAndConnect } from "./oauth";
 import { asOwner, copyDemoInto, deleteCompany, ownerLive, ownerRows } from "./owner-db";
-import { REFUSED, monthsOf, periodMonths, periodOfYear, recordApproval, recordConfirmation, sendConfirmationEvent } from "../src/reports";
+import { REFUSED, monthsOf, periodMonths, periodOfYear, recordApproval, recordConfirmation, sendConfirmationEvent, startReport } from "../src/reports";
 import { reloadTenant } from "../src/tenant";
 import { resetRateLimits } from "./rate-limit-reset";
 
@@ -81,6 +81,12 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
       a.orgId, "select status, reason, approved_by, confirmed_by, cancelled_by, published_at from sales_reports where org_id = $1 and report_id = $2", [a.orgId, reportId]))[0]!;
   const startTask = (who: Connected, from_month: string, to_month: string) =>
     asUser(who.accessToken, () => modernRaw(1, "tools/call", { name: "generate_sales_report", arguments: { from_month, to_month } }, TASKS_CAPS));
+  // Step 20: the tools ask about a long report in the chat, before it starts. The
+  // run's own question stays for one started without that, which is what this does.
+  const startUnasked = async (who: Connected, from: string, to: string) => {
+    const { report_id } = await startReport(await tenantOf(who), env.SALES_REPORT, { from, to });
+    return { body: { result: { taskId: report_id } } };
+  };
   const getAs = (who: Connected, taskId: string) => asUser(who.accessToken, () => modernRaw(2, "tasks/get", { taskId }, TASKS_CAPS));
   const answerAs = (who: Connected, taskId: string, inputResponses: Record<string, unknown>) =>
     asUser(who.accessToken, () => modernRaw(3, "tasks/update", { taskId, inputResponses }, TASKS_CAPS));
@@ -137,7 +143,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   }, 180_000);
 
   it("2. the step 13 fallback still works after 0016: start_sales_report's year becomes January..December", async () => {
-    const { started, run, dispose } = await watched(() => asUser(a.accessToken, () => callTool("start_sales_report", { year: 2025 })));
+    const { started, run, dispose } = await watched(() => asUser(a.accessToken, () => callConfirmed("start_sales_report", { year: 2025 })));
     try {
       expect(started.isError, JSON.stringify(started)).toBeFalsy();
       const reportId = started.structuredContent!.report_id as string;
@@ -255,7 +261,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   });
 
   it("8. over 12 months: only the starter is asked to confirm, and yes lets the run build the report", async () => {
-    const { started, run, dispose } = await watched(() => startTask(a, "2025-01", "2026-01"));
+    const { started, run, dispose } = await watched(() => startUnasked(a, "2025-01", "2026-01"));
     try {
       const taskId = started.body.result!.taskId as string;
       await run.waitForStepResult({ name: "ask-confirmation" });
@@ -281,7 +287,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   });
 
   it("9. over 12 months, no: the report is cancelled and the run terminated", async () => {
-    const { started, run, dispose } = await watched(() => startTask(a, "2024-01", "2025-02"));
+    const { started, run, dispose } = await watched(() => startUnasked(a, "2024-01", "2025-02"));
     try {
       const taskId = started.body.result!.taskId as string;
       await run.waitForStepResult({ name: "ask-confirmation" });
@@ -329,7 +335,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   });
 
   it("12. the starter's yes is recorded, then the starter is REMOVED: the report ends cancelled with a clear reason", async () => {
-    const { started, run, dispose } = await watched(() => startTask(member, "2023-01", "2024-03"));
+    const { started, run, dispose } = await watched(() => startUnasked(member, "2023-01", "2024-03"));
     try {
       const taskId = started.body.result!.taskId as string;
       await run.waitForStepResult({ name: "ask-confirmation" });
@@ -346,7 +352,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   });
 
   it("13. tasks/cancel by the starter: the report is cancelled and the Workflow instance terminated", async () => {
-    const { started, run, dispose } = await watched(() => startTask(a, "2022-01", "2023-02"));
+    const { started, run, dispose } = await watched(() => startUnasked(a, "2022-01", "2023-02"));
     try {
       const taskId = started.body.result!.taskId as string;
       await run.waitForStepResult({ name: "ask-confirmation" });
@@ -386,7 +392,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
   });
 
   it("15. a member can't cancel someone else's report (-32003, nothing changes); a current admin can cancel a member's", async () => {
-    const first = await watched(() => startTask(a, "2021-01", "2022-02"));
+    const first = await watched(() => startUnasked(a, "2021-01", "2022-02"));
     try {
       const taskId = first.started.body.result!.taskId as string;
       await first.run.waitForStepResult({ name: "ask-confirmation" });
@@ -398,7 +404,7 @@ describe.skipIf(!live)("sales report as a task (live)", { timeout: 180_000, retr
     } finally {
       await first.dispose();
     }
-    const second = await watched(() => startTask(member, "2020-01", "2021-02"));
+    const second = await watched(() => startUnasked(member, "2020-01", "2021-02"));
     try {
       const taskId = second.started.body.result!.taskId as string;
       await second.run.waitForStepResult({ name: "ask-confirmation" });

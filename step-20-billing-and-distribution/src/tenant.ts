@@ -36,6 +36,7 @@ import type { AuthInfo, ServerContext } from "@modelcontextprotocol/server";
 import type { JWTPayload } from "jose";
 import { z } from "zod";
 import { ORG_CLAIM } from "./auth-options";
+import type { PlanId } from "./billing-rules";
 import { DatabaseError } from "./db";
 import { routeFor } from "./router";
 
@@ -52,6 +53,8 @@ export interface TenantContext {
   role: Role; // read from the membership table for THIS request
   tier: Tier; // which kind of database the company's data lives in
   database: string; // the Worker binding that reaches it (HYPERDRIVE, or the company's own)
+  plan: PlanId; // step 20: the plan in force for THIS request, read from our database
+  monthlyCalls: number; // that plan's tool calls a month, for the whole company
   clientId: string; // the app calling for them (Claude, ChatGPT, ...)
   requestId: string; // ties this request's log lines and background work together
 }
@@ -126,7 +129,7 @@ export async function resolveTenant(claims: JWTPayload, requestId: string, resou
     console.error(JSON.stringify({ event: "route_error", orgId, userId, requestId, message: error instanceof DatabaseError ? error.message : "catalog lookup failed" }));
     return unavailable("The sales database can't be reached just now, so nothing was run. Try again in a minute.");
   }
-  return { orgId, userId, role: membership.role, tier: route.tier, database: route.database, clientId, requestId };
+  return { orgId, userId, role: membership.role, ...route, clientId, requestId };
 }
 
 /** Packs the context into the SDK's AuthInfo for this one request. */
@@ -239,5 +242,5 @@ export async function reloadTenant(envelope: unknown, clientId = "background"): 
   // The route is read now too: the company may have moved tiers since. A
   // database problem throws, so the background job retries later.
   const route = await routeFor(orgId);
-  return { orgId, userId, role: membership.role, tier: route.tier, database: route.database, clientId, requestId };
+  return { orgId, userId, role: membership.role, ...route, clientId, requestId };
 }
