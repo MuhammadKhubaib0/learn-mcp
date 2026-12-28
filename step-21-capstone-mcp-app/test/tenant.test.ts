@@ -121,6 +121,22 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
   invite_member: { email: "someone@example.com" },
   remove_member: { email: "someone@example.com" },
   get_audit_log: {},
+  get_product: { product: "tea" },
+  save_product: { code: "TEA-1" },
+  list_suppliers: {},
+  save_supplier: { name: "Someone" },
+  save_supplier_price: { product: "tea", supplier: "Someone" },
+  update_company_settings: {},
+  list_stock: {},
+  record_movement: { product: "tea", type: "in", quantity: 1, idempotency_key: "tenant-test-key" },
+  correct_stock: { product: "tea", counted: 1 },
+  review_reorders: {},
+  get_stock_dashboard: {},
+  list_purchase_orders: {},
+  get_purchase_order: { number: "PO-0001" },
+  create_purchase_order: { supplier: "Someone", lines: [{ product: "tea", quantity: 1 }], idempotency_key: "tenant-test-key" },
+  approve_purchase_order: { number: "PO-0001" },
+  cancel_purchase_order: { number: "PO-0001" },
 };
 
 const FOREIGN_FIELDS = ["org_id", "orgId", "company_id", "tenant_id", "user_id", "userId"] as const;

@@ -30,10 +30,19 @@ const handlers = () => Object.entries((createServer() as unknown as { _registere
   .map(([name, t]) => [name, t.handler] as const);
 
 // The tool list. Adding, renaming or removing a tool means changing this list on purpose.
-const TOOLS = ["get_audit_log", "get_started", "invite_member", "list_company_members", "remove_member"];
+const TOOLS = [
+  "get_audit_log", "get_started", "invite_member", "list_company_members", "remove_member",
+  "get_product", "save_product", "list_suppliers", "save_supplier", "save_supplier_price", "update_company_settings",
+  "list_stock", "record_movement", "correct_stock", "review_reorders", "get_stock_dashboard",
+  "list_purchase_orders", "get_purchase_order", "create_purchase_order", "approve_purchase_order", "cancel_purchase_order",
+];
 
-// The tools that need the person's confirmation: they give or end access.
-const CONFIRMED = ["invite_member", "remove_member"];
+// The tools that need the person's confirmation: they give or end access, or
+// change something already there.
+const CONFIRMED = [
+  "invite_member", "remove_member", "save_product", "save_supplier", "save_supplier_price", "update_company_settings",
+  "correct_stock", "approve_purchase_order", "cancel_purchase_order",
+];
 
 // Which screen each tool opens (MCP Apps). None yet: the screens come in README prompt 5.
 const SCREENS: Record<string, string> = {};
@@ -78,7 +87,7 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("5. the confirmed tools are exactly these two, and every destructive tool is one of them", () => {
+  it("5. the confirmed tools are exactly these nine, and every destructive tool is one of them", () => {
     const confirmed = tools().filter(([, t]) => t.inputSchema?.shape && "confirmation_token" in t.inputSchema.shape).map(([n]) => n).sort();
     expect(confirmed).toEqual([...CONFIRMED].sort());
     // It says who confirms, so a client doesn't wait for the invited person.

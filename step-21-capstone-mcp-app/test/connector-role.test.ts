@@ -19,6 +19,10 @@ const asConnector = <T extends Record<string, unknown>>(sql: string, params: unk
 // Every table, so a table added later is checked too.
 const ALL_TABLES = `select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname = 'public'`;
 
+const BUSINESS = [
+  "company_settings", "product_other_names", "product_suppliers", "products", "purchase_order_lines", "purchase_orders", "stock_movements", "suppliers",
+].map((t) => `public.${t}`);
+
 describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE_RETRY }, () => {
   it("can't skip row-level security: no BYPASSRLS, not a superuser, not in neon_superuser", async () => {
     const [role] = await asConnector(`
@@ -36,7 +40,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
     });
   });
 
-  it("may do only what the code uses: read the audit log, and add and read used confirmations", async () => {
+  it("may do only what the code uses: no table can be changed freely, and only other names can be deleted", async () => {
     const rows = await asConnector<{ t: string; s: boolean; i: boolean; u: boolean; d: boolean }>(`
       select t,
              has_table_privilege(current_user, t, 'SELECT') as s,
@@ -45,11 +49,25 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
              has_table_privilege(current_user, t, 'DELETE') as d
       from (${ALL_TABLES}) tables order by t`);
     const can = (right: "s" | "i" | "u" | "d") => rows.filter((r) => r[right]).map((r) => r.t);
-    // The business tables join these lists in README prompt 4, table by table.
-    expect(can("s")).toEqual(["public.audit_log", "public.used_confirmations"]);
-    expect(can("i")).toEqual(["public.used_confirmations"]);
-    expect(can("u")).toEqual([]);
-    expect(can("d")).toEqual([]);
+    expect(can("s")).toEqual(["public.audit_log", ...BUSINESS, "public.used_confirmations"].sort());
+    expect(can("i")).toEqual([...BUSINESS, "public.used_confirmations"].sort());
+    expect(can("u")).toEqual([]); // no whole table: only the columns in the next test
+    expect(can("d")).toEqual(["public.product_other_names"]);
+  });
+
+  it("may change only these columns: never a movement or an order's lines, and on an order only the decision", async () => {
+    const rows = await asConnector<{ t: string; columns: string }>(`
+      select c.relname as t, string_agg(a.attname, ' ' order by a.attname) as columns
+      from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_column_privilege(c.oid, a.attnum, 'UPDATE')
+      group by c.relname order by c.relname`);
+    expect(Object.fromEntries(rows.map((r) => [r.t, r.columns]))).toEqual({
+      company_settings: "currency time_zone updated_at updated_by",
+      product_suppliers: "pack_price pack_size preferred",
+      products: "name reorder_level target_level unit",
+      purchase_orders: "decided_at decided_by status",
+      suppliers: "delivery_days min_order name note",
+    });
   });
 
   it("can't change the schema: no CREATE", async () => {
@@ -79,7 +97,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
 
   it("every table holding company rows has row-level security ENABLED and FORCED", async () => {
     const rows = await asConnector<{ t: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(`${COMPANY_TABLES} order by 1`);
-    expect(rows.map((r) => r.t)).toEqual(["public.audit_log", "public.used_confirmations"]);
+    expect(rows.map((r) => r.t).sort()).toEqual(["public.audit_log", ...BUSINESS, "public.used_confirmations"].sort());
     expect(rows.filter((r) => !r.relrowsecurity || !r.relforcerowsecurity).map((r) => r.t)).toEqual([]);
   });
 

@@ -42,3 +42,19 @@ export async function listCompanyMembers(orgId: string): Promise<{ members: Comp
   }));
   return { members, truncated: results.length > MEMBERS_LIMIT };
 }
+
+/**
+ * Names for user IDs that came from the caller's own company's rows ("recorded by
+ * Ali"). Someone who has since left still has a name; an unknown ID gets a plain word.
+ */
+export async function peopleNames(ids: ReadonlyArray<string | null>): Promise<(id: string | null) => string> {
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null))].slice(0, 90); // D1 allows 100 values a query
+  if (wanted.length === 0) return () => "someone";
+  try {
+    const { results } = await env.DB.prepare(`select id, name from user where id in (${wanted.map(() => "?").join(", ")})`).bind(...wanted).all<{ id: string; name: string }>();
+    return (id) => results.find((r) => r.id === id)?.name ?? "someone who has left";
+  } catch {
+    // A missing name must never make a saved change look like a failed one.
+    return () => "a colleague";
+  }
+}

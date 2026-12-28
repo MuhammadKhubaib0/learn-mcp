@@ -27,7 +27,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "auth.schema.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/**/*.d.ts"],
+  "include": ["src/**/*.ts", "db/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "auth.schema.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/**/*.d.ts"],
   // It renders screen parts, so widgets/tsconfig.json checks it (JSX and browser types).
   "exclude": ["test/widget-helpers.test.ts"]
 }

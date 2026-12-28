@@ -10,9 +10,11 @@
 //   4. queries with no company filter: row-level security alone;
 //   5. a token naming B, and the company picker;
 //   6. A's manager tools aimed at B's people;
-//   7. access after removal from B.
-// A's confirmation used by B is in confirm.test.ts (test 12). Each business table
-// adds its own doors here in README prompt 4.
+//   7. access after removal from B;
+//   8. every inventory tool that reads, with both companies full of data;
+//   9. every inventory tool that takes a name or a number, aimed at B's things;
+//   10. foreign keys: no row of A can point at a row of B.
+// A's confirmation used by B is in confirm.test.ts (test 12).
 //
 // Live: needs the dev branch (.dev.vars); without it, it skips rather than pass by
 // testing nothing. It uses new company IDs every run and deletes no database rows.
@@ -27,6 +29,8 @@ import { resolveTenant, tenantKey } from "../../src/tenant";
 import { MODERN_VERSION, asUser, callConfirmed, callTool } from "../mcp-client";
 import { BASE, type Connected, connect, cookiesFrom, postJson, signUpAndConnect, uniqueEmail } from "../oauth";
 import { ownerLive, ownerRows } from "../owner-db";
+import { KARACHI_TRADERS, LAHORE_MART } from "../../db/seed/sample-companies";
+import { as, fill, key, ok, refused, yes } from "../company";
 
 const live = ownerLive && /^postgres(ql)?:\/\//.test(env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ?? "");
 const A_PASSWORD = "correct-horse-battery"; // signUpAndConnect's default
@@ -60,15 +64,19 @@ async function rpc(token: string, method: string, params: Record<string, unknown
   return { status: response.status, text, body: JSON.parse(json || "{}") as { result?: unknown; error?: { message: string } } };
 }
 
+const BUSINESS = ["company_settings", "products", "product_other_names", "suppliers", "product_suppliers", "purchase_orders", "purchase_order_lines", "stock_movements"];
+
 describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)", { timeout: 120_000, retry: LIVE_RETRY }, () => {
   let a: Connected;
   let b: Connected;
   const bNonce = crypto.randomUUID();
+  const B_KEY = key();
   const asA = <T>(run: () => Promise<T>) => asUser(a.accessToken, run);
   // Everything that would prove a leak if it showed up in an answer to A.
   const noLeak = (value: unknown, where: string) => {
     const text = typeof value === "string" ? value : JSON.stringify(value);
-    for (const secret of [b.orgId, b.userId, b.email, "Bravo Only"]) expect(text, `${where} leaked "${secret}"`).not.toContain(secret);
+    // "sabun" is left out: a test types it, and only B has it.
+    for (const secret of [b.orgId, b.userId, b.email, "Bravo Only", "Sella", "Ravi", "Bilal", "Bath Soap", "SOAP-3", "Long-life", "MILK-1", "sack", "7777", "7,777", "5333", "3111"]) expect(text, `${where} leaked "${secret}"`).not.toContain(secret);
   };
   const auditCount = async (orgId: string) => (await ownerRows(orgId, "select 1 from audit_log where org_id = $1", [orgId])).length;
 
@@ -78,6 +86,12 @@ describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)"
     // Something of each company's to find: an audit row each, and a used confirmation of B's.
     for (const c of [a, b]) await writeAudit({ orgId: c.orgId, userId: c.userId, action: "get_started", outcome: "ok" });
     await inTenantTransaction(b.orgId, "write", (q) => q("insert into used_confirmations (org_id, nonce) values ($1, $2)", [b.orgId, bNonce]));
+    // Both companies use the code RICE-5, for different products.
+    await Promise.all([fill(a, KARACHI_TRADERS), fill(b, LAHORE_MART)]);
+    // An order number that only B has.
+    await ownerRows(b.orgId, `insert into purchase_orders (org_id, order_number, supplier_id, idempotency_key, created_by)
+      select $1, 900, supplier_id, $2, $3 from suppliers where org_id = $1`, [b.orgId, B_KEY, b.userId]);
+    await ownerRows(b.orgId, "insert into purchase_order_lines (org_id, order_number, product_code, quantity, pack_size, pack_price) values ($1, 900, 'SOAP-3', 24, 24, 5333)", [b.orgId]);
   }, 120_000);
 
   it("1. every tool answers A from A's data only, and B's rows are really there", async () => {
@@ -117,7 +131,7 @@ describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)"
   });
 
   it("4. row-level security alone: with no company filter A sees only A's rows, can't write B's, and with no company set there are none", async () => {
-    for (const table of ["audit_log", "used_confirmations"]) {
+    for (const table of ["audit_log", "used_confirmations", ...BUSINESS]) {
       const rows = await inTenantTransaction(a.orgId, "read", (q) => q<{ org_id: string }>(`select distinct org_id from ${table}`));
       expect(rows.map((r) => r.org_id).filter((o) => o !== a.orgId), table).toEqual([]);
       const unset = await inTenantTransaction(a.orgId, "read", async (q) => {
@@ -180,5 +194,70 @@ describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)"
     }
     const again = await connect(email, password);
     noLeak(await asUser(again.accessToken, () => callTool("get_started")), "get_started after reconnecting");
+  });
+
+  // Everything B has, to show that nothing A does changes it.
+  const everythingOfB = async () => JSON.stringify(await Promise.all(BUSINESS.map((t) => ownerRows(b.orgId, `select * from ${t} where org_id = $1 order by 1, 2, 3`, [b.orgId]))));
+
+  it("8. every tool that reads inventory shows A only A's, and B sees its own under the same code", async () => {
+    for (const [tool, args] of [
+      ["list_stock", {}], ["get_product", { product: "RICE-5" }], ["get_product", { product: "chawal" }], ["list_suppliers", {}], ["review_reorders", {}],
+      ["list_purchase_orders", {}], ["get_purchase_order", { number: "PO-0001" }], ["get_stock_dashboard", {}],
+    ] as const) {
+      const result = await as(a, tool, args);
+      ok(result);
+      noLeak(result, tool);
+    }
+    expect(ok(await as(a, "get_product", { product: "RICE-5" }))).toMatchObject({ name: "Basmati Rice 5 kg", stock: 12 });
+    expect(ok(await as(b, "get_product", { product: "RICE-5" }))).toMatchObject({ name: "Sella Rice 5 kg", stock: 91 });
+    // B's cursors are only a place in A's own list.
+    for (const [tool, cursor] of [["list_stock", "MILK-1"], ["list_suppliers", "Ravi Distributors"], ["list_purchase_orders", "PO-0900"]] as const) noLeak(await as(a, tool, { cursor }), `${tool} with B's cursor`);
+  });
+
+  it("9. A can't read, change or guess B's products, suppliers or orders through any tool, and B's rows stay the same", async () => {
+    const before = await everythingOfB();
+    const unknown = /No (product|supplier) here has exactly that name|There is no purchase order PO-0900|There is no product SOAP-3 yet/;
+    for (const [tool, args] of [
+      ["get_product", { product: "SOAP-3" }], ["get_product", { product: "sabun" }], ["get_product", { product: "Bath Soap, pack of 3" }],
+      ["record_movement", { product: "SOAP-3", type: "out", quantity: 1, idempotency_key: key() }],
+      ["record_movement", { product: "RICE-5", type: "in", quantity: 1, purchase_order: "PO-0900", idempotency_key: key() }],
+      ["correct_stock", { product: "MILK-1", counted: 0 }],
+      ["save_supplier", { name: "Ravi Distributors", new_name: "Mine now" }],
+      ["save_supplier_price", { product: "RICE-5", supplier: "Ravi Distributors", pack_size: 1, pack_price: 1 }],
+      ["save_supplier_price", { product: "SOAP-3", supplier: "Indus Grains", pack_size: 1, pack_price: 1 }],
+      ["create_purchase_order", { supplier: "Ravi Distributors", lines: [{ product: "RICE-5", quantity: 5 }], idempotency_key: key() }],
+      ["get_purchase_order", { number: "PO-0900" }], ["approve_purchase_order", { number: "PO-0900" }], ["cancel_purchase_order", { number: "PO-0900" }],
+    ] as const) {
+      const result = await yes(a, tool, args);
+      refused(result, unknown);
+      noLeak(result, `${tool} aimed at B`);
+    }
+    // save_product repeats the code A typed. So B's code must get the same answer,
+    // word for word, as a code that no company has.
+    const [theirs, nobodys] = [await yes(a, "save_product", { code: "SOAP-3", target_level: 99 }), await yes(a, "save_product", { code: "NONE-3", target_level: 99 })];
+    refused(theirs, unknown);
+    expect(JSON.stringify(theirs).replaceAll("SOAP-3", "NONE-3")).toBe(JSON.stringify(nobodys));
+    // Using the same names, codes and keys as B works, in A only, and hints at nothing.
+    ok(await as(a, "create_purchase_order", { supplier: "Indus Grains", lines: [{ product: "RICE-5", quantity: 12 }], idempotency_key: B_KEY }));
+    ok(await yes(a, "correct_stock", { product: "RICE-5", counted: 13 }));
+    ok(await yes(a, "update_company_settings", { currency: "USD" }));
+    expect(await everythingOfB()).toBe(before);
+  });
+
+  it("10. no foreign key can point across companies, even for the owner, whom row-level security doesn't stop", async () => {
+    const [ravi] = await ownerRows<{ id: string }>(b.orgId, "select supplier_id::text as id from suppliers where org_id = $1", [b.orgId]);
+    const [indus] = await ownerRows<{ id: string }>(a.orgId, "select supplier_id::text as id from suppliers where org_id = $1 and name = 'Indus Grains'", [a.orgId]);
+    for (const [what, sql, params] of [
+      ["an other name for B's product", "insert into product_other_names (org_id, product_code, name) values ($1, 'SOAP-3', 'x')", []],
+      ["a price for B's product", "insert into product_suppliers (org_id, product_code, supplier_id, pack_size, pack_price) values ($1, 'SOAP-3', $2, 1, 1)", [indus!.id]],
+      ["a price from B's supplier", "insert into product_suppliers (org_id, product_code, supplier_id, pack_size, pack_price) values ($1, 'SALT-800', $2, 1, 1)", [ravi!.id]],
+      ["an order to B's supplier", "insert into purchase_orders (org_id, order_number, supplier_id, idempotency_key, created_by) values ($1, 901, $2, 'cross-tenant-1', 'x')", [ravi!.id]],
+      ["a line on B's order", "insert into purchase_order_lines (org_id, order_number, product_code, quantity, pack_size, pack_price) values ($1, 900, 'RICE-5', 1, 1, 1)", []],
+      ["a line with B's product", "insert into purchase_order_lines (org_id, order_number, product_code, quantity, pack_size, pack_price) values ($1, 1, 'SOAP-3', 1, 1, 1)", []],
+      ["a movement of B's product", "insert into stock_movements (org_id, product_code, type, change, idempotency_key, recorded_by) values ($1, 'SOAP-3', 'in', 1, 'cross-tenant-2', 'x')", []],
+      ["a delivery on B's order", "insert into stock_movements (org_id, product_code, type, change, order_number, idempotency_key, recorded_by) values ($1, 'RICE-5', 'in', 1, 900, 'cross-tenant-3', 'x')", []],
+    ] as const) {
+      await expect(ownerRows(a.orgId, sql, [a.orgId, ...params]), what).rejects.toThrow(/violates foreign key constraint/);
+    }
   });
 });

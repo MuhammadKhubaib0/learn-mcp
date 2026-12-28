@@ -4,7 +4,7 @@ Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** the base is ready (README prompt 3): sign-in, companies, roles, invitations and the audit log, on step 21's own databases. Products, stock and orders come in prompt 4.
+**Status:** the core tools are ready (README prompt 4): products, suppliers, stock and purchase orders, on top of sign-in, companies and roles. The screens come in prompt 5, and the two extras in prompt 6.
 
 > **Don't deploy yet.** The two Worker secrets aren't set.
 
@@ -217,6 +217,53 @@ It uses the same free Cloudflare account as step 20, so the `step20` profile nam
 - **The limit is 60 tool calls a minute per person.**
 
 **Checks:** the typecheck, the build and the architecture check pass. All 26 test files passed on my laptop, run in small groups because memory is low, with the database tests on the `dev` branch. They were not run as one full suite, and there is no CI for this step yet (prompt 7).
+
+## Prompt 4: products, stock, suppliers and orders (29 December)
+
+**Built:** all 21 tools and all 10 tables. The screens (prompt 5) and the two extras (prompt 6) are not built. The company's own review notes join `company_settings` in prompt 6.
+
+**Neon:** migration 0002, applied with my approval. It adds the 8 business tables and one small function that compares names. `dev` also has two invented sample companies (`npm run db:seed`), and rows left by the tests. `production` got the empty tables only after every test passed on `dev`.
+
+**The order quantity, worked out by hand.** Rice, in the first sample company:
+
+| Step | Sum | Result |
+| --- | --- | --- |
+| Stock | 26 opening + 14 in − 30 out + 2 correction | 12 |
+| On order | 24 ordered − 14 received | 10 |
+| Needed | 50 target − 12 − 10 | 28 |
+| Packs of 12 | 28 ÷ 12 = 2.33, rounded up | 3 packs, **36 bags** |
+
+The server gives 36.
+
+**What the tests prove**
+
+| Rule | Test |
+| --- | --- |
+| Company A can't read, change or guess anything of B's through any tool | `tenancy/cross-tenant.test.ts` 1 to 9 |
+| No foreign key can point across companies | `cross-tenant` 10 |
+| Staff can't approve, correct stock or see the total value, even with a manager's token | `orders` 3, `stock` 8 and 10 |
+| Two people take the last box: one succeeds | `stock` 7 |
+| The same request saves once; a confirmed second delivery saves twice | `stock` 4 to 6, `orders` 1 |
+| Two products can't get one name at the same moment | `products` 7 |
+| A yes is for exactly the order shown; no second approval, none after a cancellation | `orders` 4 to 6 |
+| The order quantity matches the sum above | `stock` 1 and 9 |
+
+I removed each of the three locks once (stock, names, order). The matching race test failed each time. Then I put the lock back.
+
+**Small choices made while building:**
+- **Waiting orders count as "on order",** not only approved ones. Otherwise the review would suggest the same order again.
+- **A yes is for what was shown.** The confirmation holds what was stored at that moment. If it has changed, nothing is saved and the person is asked again.
+- **An order can't be edited after it is saved.** Cancel it and make a new one. The database role has no right to change a line or a movement.
+- **Suppliers and orders have a short note.** The README asks for an injection test on them.
+- **Prices are per pack.** The currency is PKR and the day follows Karachi time until a manager changes them.
+- **A product's first supplier becomes the preferred one.**
+
+**Known limits:**
+- A product or supplier can't be deleted, and a product's code can't be changed.
+- Changing the currency converts nothing. It only changes the code shown.
+- Staff see prices and stock, so they could work out a value by hand. The app doesn't give it to them.
+
+**Checks:** the typecheck, the build and the architecture check pass. All 29 test files passed on my laptop on 29 December, one file at a time, with the database tests on `dev`. There is no CI for this step yet (prompt 7). Nothing was tried in Claude or ChatGPT, because the server isn't deployed.
 
 ## Reflection
 

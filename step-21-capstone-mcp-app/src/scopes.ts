@@ -41,16 +41,33 @@ export const RESOURCE_SCOPES = [SCOPE_READ, SCOPE_WRITE, SCOPE_ADMIN] as const;
 export const MAX_MCP_BODY_BYTES = 64 * 1024;
 
 const READ = [SCOPE_READ] as const;
+const WRITE = [SCOPE_WRITE] as const;
 const ADMIN = [SCOPE_WRITE, SCOPE_ADMIN] as const;
 
 /** Every tool and the scopes it needs. A tool missing here is refused (fail closed). */
 export const TOOL_SCOPES: Readonly<Record<string, readonly string[]>> = {
   get_started: READ,
+  list_stock: READ,
+  get_product: READ,
+  list_suppliers: READ,
+  review_reorders: READ,
+  list_purchase_orders: READ,
+  get_purchase_order: READ,
+  get_stock_dashboard: READ, // the total value inside it is for managers only
+  record_movement: WRITE,
+  create_purchase_order: WRITE,
+  cancel_purchase_order: WRITE, // staff: their own waiting orders only
   // Managers only (the role is checked again in D1, inside each tool).
   list_company_members: [SCOPE_READ, SCOPE_ADMIN],
   get_audit_log: [SCOPE_READ, SCOPE_ADMIN],
   invite_member: ADMIN,
   remove_member: ADMIN,
+  correct_stock: ADMIN,
+  save_product: ADMIN,
+  save_supplier: ADMIN,
+  save_supplier_price: ADMIN,
+  approve_purchase_order: ADMIN,
+  update_company_settings: ADMIN,
 };
 
 /** The manager-only tools: each also refuses a caller whose role in D1 isn't admin. */
