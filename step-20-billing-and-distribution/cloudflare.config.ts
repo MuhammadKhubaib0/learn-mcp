@@ -26,6 +26,9 @@ export default defineConfig({
 		// server's traffic needs. Lower the rate if a busy client gets near it.
 		observability: {
 			enabled: true,
+			// Step 20: an upgrade link carries its sealed token in the query string, so
+			// logs and traces keep addresses without their query. Off by default.
+			redactQueryString: true,
 			logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },
 			traces: { enabled: true, headSamplingRate: 1 },
 		},

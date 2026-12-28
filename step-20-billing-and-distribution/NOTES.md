@@ -146,3 +146,24 @@ Four of the six cases were already fully tested, so I added only what was missin
 - **Most data has no deletion rule.** Accounts, orders, events and payment records stay until deleted by hand. The privacy draft says so. The audit log's 90 days hold only while the company creates or imports orders, because that is what starts the clean-up.
 - **ChatGPT listing:** the setting that keeps the limits and hides plans and upgrade links is a plan only.
 - **How it was checked:** I read the code and the directories' current docs, and a temporary local test (deleted afterwards) read the tools' hints, the sign-in metadata and what a session stores. No code changed.
+
+### Known issues, not fixed in this step
+
+I decided to record these, not fix them. [DISTRIBUTION.md](DISTRIBUTION.md), section 7, has the full list.
+
+- Most data has no deletion rule, and the audit log's 90 days depend on the company creating or importing orders.
+- Nobody can delete an account or company, export data, reset a password, or change or cancel a paid plan themselves.
+- An invitation can't be completed: accepting one needs a verified email, and the server sends none.
+- Buttons are about 32 pixels high, where Claude asks for 44 points. The screens' height, narrow width and keyboard use weren't tested.
+- The setting that hides plans in a ChatGPT listing isn't built.
+
+### One gap fixed before the first deploy: the upgrade link in the logs
+
+- **The problem:** an upgrade link carries its sealed token in the query string, and Cloudflare's request logs and traces keep page addresses for up to 7 days.
+- **The fix:** one line, `redactQueryString: true`, in `cloudflare.config.ts`. [Cloudflare removes the query string](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) from addresses in logs and traces. This also covers the sign-in and invitation pages.
+- **What it costs:** the logs no longer show any page's query string when something goes wrong.
+- **The link itself is unchanged:** it still works only for the signed-in admin it was made for, for 30 minutes (`billing.test.ts` 13 to 17 and `billing-live.test.ts` 2).
+- **The test:** `billing.test.ts` 14 now also checks that our own log lines don't hold the link, that the page sends no Referer, and that the setting is on. With the setting turned off on purpose, it failed.
+- **Not proven yet:** that the real logs are clean. A test can only check the setting, so I check a real request's log after the first deploy.
+- **Checks (29 December):** typecheck clean, architecture check passed, offline tests 22 files, 130 passed, 66 skipped (they need a database), and the built Worker's settings contain the new line.
+- **A mistake while checking:** `npm run test:offline` skips its database tests only when `.dev.vars` is missing, as in CI. Claude ran it with the file present, so some tests ran on the shared `step-20-dev` branch until the local Workers runtime crashed. The last commit crashes in the same place, so this change isn't the cause; the cause wasn't found. The runs left rows for 17 made-up test companies there (202 audit rows, 59 events, 63 import rows, 9 reports and a few others). Nothing was deleted, and the deployed `step-20` branches weren't used.

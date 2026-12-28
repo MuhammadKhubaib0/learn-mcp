@@ -118,9 +118,18 @@ describe("the upgrade link", () => {
     vi.useFakeTimers({ now: Date.now() + 31 * 60_000, toFake: ["Date"] });
     try { expect(await openUpgradeLink(link)).toBeNull(); } finally { vi.useRealTimers(); }
   });
-  it("14. nobody signed in gets the sign-in form, and a bad link is refused; neither starts a payment", async () => {
+  it("14. nobody signed in gets the sign-in form, and a bad link is refused; neither starts a payment, and the link stays out of the logs", async () => {
     const link = await sealUpgradeLink({ orgId: "org-a", userId: "user-a", plan: "pro" });
+    const printed: string[] = [];
+    for (const method of ["log", "info", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation((...args) => void printed.push(args.join(" ")));
     const page = await call(`/upgrade?link=${link}`);
+    // Three ways into a log: our own lines, the Referer of the page's next request,
+    // and the address Cloudflare records (only its setting can be checked here).
+    expect(printed.join("\n")).not.toContain(link);
+    expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+    // @ts-expect-error import.meta.glob is provided by Vite at build time
+    const [config] = Object.values(import.meta.glob("../cloudflare.config.ts", { query: "?raw", import: "default", eager: true })) as [string];
+    expect(config).toMatch(/observability: \{[^}]*^\s*redactQueryString: true,/m);
     expect(page.status).toBe(401);
     expect(await page.text()).toContain("Sign in");
     expect((await call("/upgrade?link=nonsense")).status).toBe(400);

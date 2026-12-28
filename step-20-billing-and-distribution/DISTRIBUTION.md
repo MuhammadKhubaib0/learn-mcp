@@ -140,7 +140,7 @@ OpenAI also allows a link to a page that only explains plans. I'd leave it out, 
 | Payment records | Plan, status, dates, and **Stripe's IDs** for the subscription, the payment page and each event. The ID of the admin who started the payment. **Never a card number** | Neon Postgres | No deletion rule |
 | Work in progress | Rows of an import, or a report's details, while they wait | Cloudflare Queues and Workflows | Queue messages for up to 24 hours. Finished report runs for 3 days (Cloudflare's free plan) |
 | Settings cache | A copy of the company's settings | Cloudflare KV | About 60 seconds |
-| Technical logs | Our own lines: IDs, tool names, results and timings. Cloudflare's request records can also hold the **IP address**, the browser type and the page address | Cloudflare Workers Logs | Up to 7 days |
+| Technical logs | Our own lines: IDs, tool names, results and timings. Cloudflare's request records can also hold the **IP address**, the browser type and the page address, without its query string (the part after `?`) | Cloudflare Workers Logs | Up to 7 days |
 
 **Backups.** Our providers keep recent history so that a database can be restored: 7 days for Cloudflare D1 and up to 6 hours for Neon, on the free plans we use. Deleted data can stay there for that long.
 
@@ -289,6 +289,9 @@ Similar prompts were tried in steps 18 and 19. None of these cases has been run 
 12. **Invitations can't be completed.** Accepting one needs a verified email, and the server sends none.
 13. A customer can't cancel or change a paid plan without writing to us.
 14. Buttons are smaller than 44 points. The screens' height, narrow width and keyboard use were never tested.
-15. **Cloudflare's request logs keep the full address of the upgrade page,** including its sealed link, for up to 7 days. The risk is small: a link works for 30 minutes, and only for the signed-in admin it was made for. The fix is to turn on query-string redaction or stop logging that page.
+
+**Fixed on 28 December 2026.** Cloudflare's request logs would have kept the upgrade page's full address, with its sealed token. The server now has Cloudflare remove query strings from logs and traces (`redactQueryString` in `cloudflare.config.ts`). Test 14 in `test/billing.test.ts` checks the setting. The real logs are checked after the first deploy.
+
+The other gaps are known issues, recorded in `NOTES.md` and not fixed in this step.
 
 **Listing or custom connector?** For one client, a custom connector is enough: they add the server's address themselves, and no directory review is needed. A listing is worth this work only for a product that many companies would find and buy.
