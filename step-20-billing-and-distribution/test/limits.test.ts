@@ -51,7 +51,16 @@ describe("per-IP limits on sign-in (local simulation of Cloudflare's rate limiti
     body: JSON.stringify({ email: "nobody@example.com", password: "wrong-password-123" }),
   }));
 
-  it("5. sign-in from one IP is refused with 429 after 10 tries in a minute; another IP still gets through", async () => {
+  // The local limiter starts a new count at each clock minute (Miniflare aligns its
+  // windows to the clock), so tries on both sides of :00 are counted apart. The 12
+  // tries take 1 to 2 seconds; wait for the next minute if fewer than 20 are left.
+  const roomInThisMinute = async () => {
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 20_000) await new Promise((resolve) => setTimeout(resolve, left + 100));
+  };
+
+  it("5. sign-in from one IP is refused with 429 after 10 tries in a minute; another IP still gets through", { timeout: 60_000 }, async () => {
+    await roomInThisMinute();
     const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
     const statuses: number[] = [];
     for (let i = 0; i < 12; i++) statuses.push((await post("/api/auth/sign-in/email", ip)).status);
