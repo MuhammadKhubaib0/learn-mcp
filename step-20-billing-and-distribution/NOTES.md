@@ -1,6 +1,8 @@
+**Live server:** https://learn-mcp-step-20.khubaib-mcp.workers.dev/mcp
+
 # Step 20 notes: Billing and Distribution
 
-**Live server:** not deployed yet (the address is added after the first deploy)
+> **Test payments stop around 5 January 2027.** The Stripe test sandbox's keys last 7 days. After that, a new test purchase fails. Everything else keeps working, and the two companies below stay on Pro until 4 February 2027.
 
 ## Prompt 1: the copy from step 19 (27 December)
 
@@ -167,3 +169,82 @@ I decided to record these, not fix them. [DISTRIBUTION.md](DISTRIBUTION.md), sec
 - **Not proven yet:** that the real logs are clean. A test can only check the setting, so I check a real request's log after the first deploy.
 - **Checks (29 December):** typecheck clean, architecture check passed, offline tests 22 files, 130 passed, 66 skipped (they need a database), and the built Worker's settings contain the new line.
 - **A mistake while checking:** `npm run test:offline` skips its database tests only when `.dev.vars` is missing, as in CI. Claude ran it with the file present, so some tests ran on the shared `step-20-dev` branch until the local Workers runtime crashed. The last commit crashes in the same place, so this change isn't the cause; the cause wasn't found. The runs left rows for 17 made-up test companies there (202 audit rows, 59 events, 63 import rows, 9 reports and a few others). Nothing was deleted, and the deployed `step-20` branches weren't used.
+
+## Prompt 7: before the first deploy (29 December)
+
+- CI run #7 (`76d3aa2`) is green.
+- **Migration 0020** is applied to the `step-20` branch in both Neon projects. Each has the four billing tables, with row-level security forced on the three that hold company data, and no company rows yet.
+- **Stripe sandbox:** I created it with the Stripe CLI, without an account and without giving a country. Its key works in test mode only and expires 7 days after I created the sandbox.
+- **Created in Stripe:** Pro ($19 a month), Team ($49 a month) and the webhook endpoint for three event types. The price IDs are in the shared database only, because billing lives there.
+- **Checkout works in the unclaimed sandbox:** one test payment page per plan opened and was closed again. Nothing was paid. A payment, a subscription and a real webhook event aren't proven yet.
+
+## First deploy (28 December, 19:34 UTC; 29 December in Karachi)
+
+- **Released:** commit `76d3aa2`, after green CI run #7. Version `90818b78-ac41-4063-abab-b5f5474dfcb6`.
+- **How:** `cf deploy --provision=false --profile step20 --secrets-file .dev.vars.deploy`. The temporary file held four secrets and was deleted straight after.
+- **Secrets on the Worker (names only):** `BETTER_AUTH_SECRET`, `REQUEST_STATE_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+- **Smoke test:** 6 of 6. A bad upgrade link and an unsigned webhook call each get 400. Steps 16 to 19 still answer 401 as before.
+- **Resources:** the three Durable Objects and the Workflow were created, and all four queues have their consumer.
+- **Upgrade links stay out of the logs, now checked for real:** made-up links were opened from a script and a browser. The stored logs and traces show the visits to `/upgrade`, with no query string and no trace of the links.
+- **Reading stored logs from the command line works** when the query names its dataset and filters: `cf o11y telemetry query --view events --parameters-datasets cloudflare-workers --parameters-filters ...`. Without them it answered `400 Bad Request`, as on step 16.
+- **`curl` on this computer drops the connection** on `/upgrade` and the webhook. Node gets both answers, and a browser opens `/upgrade`, so the server is fine.
+
+## Test accounts and sample data (29 December)
+
+| | A: Owner A's company | B: Owner B's company |
+| --- | --- | --- |
+| Signed in from | claude.ai, `owner-a+step20@example.com` | ChatGPT, `owner-b+step20@example.com` |
+| Company ID | `1gR5z3vFCu3zIMYgYVuFQ7WN21wXYnOs` | `gnUg1xLKg6yZBkOXv4yPSMsuMbQrmAYk` |
+| Tier and database | shared, `learn-mcp-3` | dedicated, `learn-mcp-enterprise-3` |
+| Policies | standard, 16 passages | premium, 14 passages |
+| Sales rows | 141 orders, 368 order lines, 13 customers, 14 products, 5 categories | the same |
+
+- **Before the load:** both companies had 0 rows in every sales and policy table, in both databases, so the policy load's delete removed 0 rows.
+- **After:** A has no rows in the enterprise database. In the shared database B has only its `tenants` row and its audit rows.
+- **Permissions:** both connections were granted read, write and admin.
+- **Plan at the start:** both on Free. `get_my_plan` as A says 0 of 100. For B, there is no plan row and the audit log shows only `whoami` and `events/list`, which aren't counted. B's later count matches a start from 0.
+
+## Limit test (28 December, 19:48 to 20:06 UTC)
+
+Checked read-only against the audit log, the stored server logs and the counter's code. Screenshots: `claude.png`, `chatgpt.png`.
+
+| | A, in Claude | B, in ChatGPT |
+| --- | --- | --- |
+| Reports started | 2022 to 2026: 5 x 20 = 100 | 2022 to 2025: 4 x 20 = 80 |
+| Other counted calls | none | 1 refused try, then 1 `list_orders` |
+| Refused at the limit, not counted | `list_orders`, at 100 of 100 | the 2026 report (needs 20, 19 left) |
+| Count now | **100 of 100** (`get_my_plan`) | **82 of 100**, worked out from the logs |
+
+- **No mixing:** each company has its own counter object, and each one's calls match only that company's tool calls.
+- **B's extra call:** at 19:54:13 ChatGPT sent the confirmation token it got at 19:48:20, almost 6 minutes earlier. Tokens last 5 minutes, so it was refused and nothing was built. The log says only `tool_error`, so the expired token is my reading of the times. The call was counted because we give calls back only for our question, a plan refusal or a failure of ours. It follows the rule, but the customer paid a call for a slow answer. **Known issue, not changed.**
+- **"Remaining this month: 39":** our confirmation question for 2025 said "39 tool calls left now", which was right before the charge (61 used). The message after the report starts gives no count, so ChatGPT repeated the old number. **Known issue, not changed:** the question could also say how many will be left afterwards.
+- **Confirmations in Claude:** 5 of 5. Each report has a form sent (`input_required`) and then an accepted answer (`ok`). The code starts a new 12-month report only after the form comes back with yes.
+- **Confirmations in ChatGPT:** 4 of 4 used the two-call token. The server can't see whether the person was asked in between. For 2023 to 2025 the second call came 6 to 16 seconds after the first, and my prompt for 2026 already said "Yes, I confirm", so ChatGPT may have used a yes given in advance.
+- **Private values in the logs:** all 314 log entries since the deploy and the traces were searched for upgrade links, tokens, Stripe keys, database strings and email addresses: 0 found. Sign-in headers are stored as `REDACTED`.
+- **Reports wait 3 days for approval:** they expire late on 31 December UTC. Approving one is a counted call, so A can't approve any while at the limit.
+
+## Test purchases (28 December, 20:13 to 20:23 UTC)
+
+One purchase in each app, with Stripe's test card. No real money moved.
+
+| | A, in Claude | B, in ChatGPT |
+| --- | --- | --- |
+| How the payment page opened | a URL question (URL-mode elicitation) | the plain link |
+| Plan before and after | Free, 100 of 100 → **Pro, 100 of 2,000** | Free, 82 of 100 → **Pro, 82 of 2,000** |
+| Afterwards | `list_orders`, refused before, works | the plan card shows Pro |
+| Screenshots | `claude.png` (limit), `claude-2.png` (plan) | `chatgpt.png` (limit), `chatgpt-2.png` (plan) |
+
+**Checked read-only in our database, in Stripe and in the logs:**
+- **Own plan and payment only:** each company has one Pro plan and one completed Checkout session, started by its own admin. Each session's subscription in Stripe is the one on that company's plan. Billing rows are only in the shared database.
+- **Own count only:** A's count then went to 101 with its `list_orders`. B's stayed at 82.
+- **Each event handled once:** Stripe sent two `checkout.session.completed` events. Each has one row, marked `applied`, and Stripe has no delivery waiting.
+- **Signatures:** both of Stripe's webhook calls passed the check and got 200. The only other POSTs were four unsigned probes sent on purpose after the deploy, all refused with 400.
+- **Nothing private stored:** the sessions carry no metadata, and the logs and traces hold no upgrade link, email, key, customer ID or session ID.
+
+**Not tried with real Stripe events:** a cancellation, a failed renewal, and duplicate or late events. The billing tests cover them with a stand-in for Stripe.
+
+## Reflection
+
+- **What I learned:** The Pro plan part and Stripe were new to me.
+- **What was hard, and how I got past it:** This step was easier than the others, but I got stuck on the payment gateway. A Stripe account can't be opened from Pakistan, so I used a Stripe test sandbox.
+- **What I will learn next on my own:** I am curious to learn how I would implement this in a real business.

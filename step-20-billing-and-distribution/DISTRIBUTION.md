@@ -3,7 +3,7 @@
 **Read this first.** Stockroom is a practice client in a bootcamp, not a real company. Payments run in Stripe's test mode, and no real card is ever charged. **I'm not submitting this server to any directory.** This document shows what a real submission would need, and what is missing.
 
 - **Checked on:** 28 December 2026, against version 0.15.0 of the code in this folder.
-- **Not deployed yet.** Nothing here has been checked on a live step 20 server.
+- **Deployed on 29 December 2026** at `https://learn-mcp-step-20.khubaib-mcp.workers.dev/mcp`. Checked live since then: sign-in from both apps, the plan limit, a test-mode upgrade in each app, and the logs. Six of the 32 tools were used. The rest of this document still describes the checks of 28 December.
 - **Done** means that it was checked, and the evidence says how. **Partly** means that some of it is checked or built. **Missing** means that it doesn't exist or was never checked.
 
 **The short answer: it can't be submitted today.** The full list is in [What is still missing](#7-what-is-still-missing).
@@ -19,7 +19,7 @@
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| OAuth 2.0 sign-in: 401 with `resource_metadata`, matching metadata, PKCE with S256 | Partly | The metadata was read from this code in a local test. The step 19 server, with the same sign-in design, answers the same way live. Step 20 isn't deployed. |
+| OAuth 2.0 sign-in: 401 with `resource_metadata`, matching metadata, PKCE with S256 | Done | The smoke test checks the 401 and the metadata on the live server, which names S256 as its PKCE method. Claude and ChatGPT both signed in. |
 | A registration method that Claude accepts | Done | Dynamic client registration is on, and the metadata names the registration address. Client ID metadata documents aren't supported (`src/auth-options.ts`); Claude's docs say that it then uses registration. |
 | Every tool has a title and the right hints | Done | `test/tool-contract.test.ts` tests 2 to 4, for all 32 tools. |
 | Tool names of 64 characters or fewer | Done | Measured: the longest has 24. |
@@ -27,15 +27,15 @@
 | Descriptions are accurate and don't promote anything | Partly | Lengths and names are tested. `get_my_plan` and `upgrade_plan` talk about prices, so a reviewer may ask about them. |
 | Errors that help | Partly | Many tests check the messages. Not every tool's errors were tried in Claude on this version. |
 | Reasonably sized answers | Partly | Lists are paged. The size of each tool's answer was never measured. |
-| Every tool run through a connected client | Missing | Needs the deploy. Step 18's test plan did this for an older version with 30 tools. |
+| Every tool run through a connected client | Partly | Six were used on the live server: `whoami`, `get_my_plan`, `upgrade_plan`, `start_sales_report`, `get_report_status` (Claude only) and `list_orders`. The other 26 weren't run on this version. Step 18's test plan covered an older one with 30 tools. |
 | Personal data and conversations: only what a tool needs, with no logging of what people typed | Partly | `test/logs.test.ts` and `src/audit.ts`: our own log lines and the audit log hold no arguments, names or emails. Cloudflare's request logs do hold IP addresses (section 3). |
-| No money moved by the model | Partly | A person pays on Stripe's page, and only Stripe's signed event changes a plan (`test/billing-live.test.ts`, with a stand-in for Stripe). The docs have no clear rule about an upgrade link in an answer, so ask the reviewers first. |
+| No money moved by the model | Partly | A person pays on Stripe's page, and only Stripe's signed event changes a plan (`test/billing-live.test.ts`, and two test-mode purchases on the live server). The docs have no clear rule about an upgrade link in an answer, so ask the reviewers first. |
 
 ### Screens
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| Light and dark themes, using the host's colours | Partly | The other screens were compared in both themes in step 19's local preview. For the plan card, added in step 20, no such check is recorded, and it was never seen in Claude or ChatGPT. |
+| Light and dark themes, using the host's colours | Partly | The other screens were compared in both themes in step 19's local preview. The plan card, added in step 20, was seen in Claude and ChatGPT, but only in the dark theme. |
 | WCAG AA contrast | Partly | Our own text colours measure 6.1 to 1 or better on white and on `#1e1e1e`. With the host's own colours it wasn't measured. |
 | `color-scheme` in a `<meta>` tag, and a transparent page | Partly | It is set in CSS instead (`widgets/shared/base.css`). The page uses the host's background colour, and is transparent only without one. |
 | Touch targets of at least 44 points | Missing | Buttons are about 32 pixels high (`button` in `base.css`). |
@@ -200,10 +200,10 @@ Stockroom isn't made, checked or recommended by Anthropic, OpenAI or Stripe.
 | `reviewer-spare@example.com` | Member | Someone to remove with `remove_member` |
 
 **Setting them up**
-1. Deploy, then create the accounts on the sign-in page. It asks only for an email and a password: no code, no email link and no MFA.
+1. Create the accounts on the sign-in page. It asks only for an email and a password: no code, no email link and no MFA.
 2. Move the two members into the admin's company. **Only the operator can do this today.** Accepting an invitation needs a verified email, and this server sends no emails.
 3. Fill the company with the fictional sample data (`scripts/seed.ts`) and its policies (`scripts/embed.ts`). No real customer data.
-4. Put the company on Pro with a test-mode purchase, so that reviewers don't run out at 100 calls.
+4. Put the company on Pro with a test-mode purchase, so that reviewers don't run out at 100 calls. The current Stripe sandbox stops working around 5 January 2027, so after that this needs a new one.
 5. Run every tool and every case below with these accounts, in both apps.
 
 **Rules**
@@ -254,7 +254,7 @@ Similar prompts were tried in steps 18 and 19. None of these cases has been run 
 | Content | Only the app's answer, with no prompt in the picture. Each prompt is sent as text | No plans, prices or upgrade offers (5.1) |
 | Also needed | Nothing more | A video of the plugin in use |
 
-**The pictures to take, after the deploy, with the reviewer company's sample data**
+**The pictures to take, with the reviewer company's sample data**
 
 | # | Screen | Prompt |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ Similar prompts were tried in steps 18 and 19. None of these cases has been run 
 
 **Stops a submission to either directory**
 1. A real product and operator. Stockroom is a practice client.
-2. The deploy, and then a run of all 32 tools in both apps.
+2. A run of all 32 tools in both apps. The server is deployed, but only six tools were used on it.
 3. A domain that we own.
 4. Public pages for privacy, terms, documentation and support, with both legal texts reviewed by a lawyer.
 5. A contact address that someone reads, also for security reports.
@@ -290,7 +290,7 @@ Similar prompts were tried in steps 18 and 19. None of these cases has been run 
 13. A customer can't cancel or change a paid plan without writing to us.
 14. Buttons are smaller than 44 points. The screens' height, narrow width and keyboard use were never tested.
 
-**Fixed on 28 December 2026.** Cloudflare's request logs would have kept the upgrade page's full address, with its sealed token. The server now has Cloudflare remove query strings from logs and traces (`redactQueryString` in `cloudflare.config.ts`). Test 14 in `test/billing.test.ts` checks the setting. The real logs are checked after the first deploy.
+**Fixed on 28 December 2026.** Cloudflare's request logs would have kept the upgrade page's full address, with its sealed token. The server now has Cloudflare remove query strings from logs and traces (`redactQueryString` in `cloudflare.config.ts`). Test 14 in `test/billing.test.ts` checks the setting. After the first deploy, made-up links were opened and didn't appear in the stored logs or traces.
 
 The other gaps are known issues, recorded in `NOTES.md` and not fixed in this step.
 
