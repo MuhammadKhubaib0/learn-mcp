@@ -134,3 +134,15 @@ Four of the six cases were already fully tested, so I added only what was missin
 **Results on `step-20-dev`:** `billing-live.test.ts` 15 of 15 and `usage.test.ts` 22 of 22 on the restored code. Typecheck and the architecture check pass; offline tests 130 passed, 66 skipped (they need a database). No real bug was found, and nothing in `src/` changed.
 
 **What this doesn't prove:** Stripe is a stand-in here, so the order and shape of its real events are checked only once the sandbox exists.
+
+- CI run #5 (`a4d25b5`) is green.
+- **Leftover test rows:** I decided to leave all of them on the `step-20-dev` branches. Nothing was deleted.
+
+## Prompt 6: directory requirements (28 December)
+
+[DISTRIBUTION.md](DISTRIBUTION.md) has the checklists for Claude's and ChatGPT's directories, drafts of a privacy policy and terms, the reviewer account plan, the screenshots needed and what is missing. Stockroom is a practice client, payments are in test mode, and I'm not submitting.
+
+- **It couldn't be submitted today.** Nothing is deployed, and there is no domain of our own, no public privacy, terms, documentation or support page, no reviewer account, and no icon or usable screenshot.
+- **Most data has no deletion rule.** Accounts, orders, events and payment records stay until deleted by hand. The privacy draft says so. The audit log's 90 days hold only while the company creates or imports orders, because that is what starts the clean-up.
+- **ChatGPT listing:** the setting that keeps the limits and hides plans and upgrade links is a plan only.
+- **How it was checked:** I read the code and the directories' current docs, and a temporary local test (deleted afterwards) read the tools' hints, the sign-in metadata and what a session stores. No code changed.
