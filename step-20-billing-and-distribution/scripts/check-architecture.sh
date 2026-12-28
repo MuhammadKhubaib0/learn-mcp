@@ -74,8 +74,8 @@ expect_none "rule 1: the read with no company set, companyForCheckoutSession(, o
   "$(hits 'companyForCheckoutSession\(' src | grep -v 'export async function companyForCheckoutSession' | outside src/billing.ts)"
 
 # --- Rule 2: Durable Object names from the verified company -------------------
-expect_none "rule 2: getByName( only in user-state.ts and company-events.ts" \
-  "$(hits 'getByName\(' src | outside src/user-state.ts src/company-events.ts)"
+expect_none "rule 2: getByName( only in user-state.ts, company-events.ts and company-usage.ts" \
+  "$(hits 'getByName\(' src | outside src/user-state.ts src/company-events.ts src/company-usage.ts)"
 expect_none "rule 2: every getByName( names its object with tenantObjectName(" \
   "$(hits 'getByName\(' src | grep -v 'tenantObjectName(')"
 expect_none "rule 2: no idFromName( or newUniqueId(" \

@@ -18,13 +18,13 @@ When coding agents write most of the code, nobody reads every line. So this serv
 
 ## Rule 2: Durable Object names come from the verified company
 
-**The rule:** Durable Object names are built only by `tenantObjectName` (in `tenant.ts`): `org:<orgId>:user:<userId>` or `org:<orgId>`. `getByName` is called only in `user-state.ts` and `company-events.ts`, always with `tenantObjectName(...)` as its argument. Nothing calls `idFromName` or `newUniqueId`.
+**The rule:** Durable Object names are built only by `tenantObjectName` (in `tenant.ts`): `org:<orgId>:user:<userId>` or `org:<orgId>`. `getByName` is called only in `user-state.ts`, `company-events.ts` and `company-usage.ts`, always with `tenantObjectName(...)` as its argument. Nothing calls `idFromName` or `newUniqueId`.
 
-**What it protects:** a draft, a rate limit, a confirmation nonce or a company's event subscriptions can only ever be reached under the caller's own company and user, never under a name from tool input.
+**What it protects:** a draft, a rate limit, a confirmation nonce, a company's event subscriptions or its count of tool calls can only ever be reached under the caller's own company and user, never under a name from tool input.
 
 **Checked by:** the script.
 
-**Its limit:** it checks that `tenantObjectName(` is on the same line as `getByName(`, not where `tenantObjectName`'s arguments came from. Both callers pass IDs from the verified tenant, and each object also checks its stored owner on every call (`user-state.test.ts`, cross-tenant block 8).
+**Its limit:** it checks that `tenantObjectName(` is on the same line as `getByName(`, not where `tenantObjectName`'s arguments came from. All three callers pass IDs from the verified tenant, and each object also checks its stored owner on every call (`user-state.test.ts`, cross-tenant block 8).
 
 ## Rule 3: only the router chooses the database
 
