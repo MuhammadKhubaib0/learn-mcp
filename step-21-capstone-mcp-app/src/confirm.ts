@@ -1,4 +1,4 @@
-// Confirmations for destructive tools (step 16, prompt 4; risk R2 in SECURITY.md).
+// Confirmations for destructive tools (risk R2 in SECURITY.md).
 //
 // Plan (why it looks like this):
 // 1. A destructive tool first asks the PERSON, not the model:
@@ -9,10 +9,9 @@
 //      nothing and returns a sealed confirmation_token, and only a second call
 //      that sends it back (plus confirm_text for typed confirmations) acts.
 // 2. Two strengths (SECURITY.md explains the choice):
-//    - typed, for what can't be undone (remove_member, clear_draft): the person
-//      types the member's email, or CLEAR;
-//    - yes/no, for admin edits that can be redone (settings, the playbook,
-//      replacing a policy document, a bulk import).
+//    - typed, for what can't be undone (remove_member): the person types the
+//      member's email;
+//    - yes/no, for changes a manager can put right again (invite_member).
 // 3. requestState and the fallback token are sealed by the MCP SDK's
 //    createRequestStateCodec (HMAC-SHA256, constant-time checks), keyed by the
 //    Worker secret REQUEST_STATE_SECRET, valid for TTL_SECONDS. The codec's
@@ -25,21 +24,22 @@
 //        the arguments are the same as the ones confirmed.
 //    The payload is signed, NOT encrypted: anyone holding it can read it, so it
 //    holds nothing secret.
-// 4. Single use: the nonce is spent in the caller's UserState object (one atomic
-//    check-and-record) right before the action runs, so the same state or token
-//    can't confirm a second action, even within the 5 minutes. A spent nonce is
-//    never un-spent, even if the action then fails: the person confirms again.
+// 4. Single use: the nonce is a row in used_confirmations (migration 0001), added
+//    right before the action runs. The table's key makes adding it twice
+//    impossible, so the same state or token can't confirm a second action, even
+//    within the 5 minutes. A spent nonce is never un-spent, even if the action
+//    then fails: the person confirms again. If the database can't be reached, the
+//    nonce can't be checked, so nothing runs.
 // 5. Forms ask only for confirm (yes/no) or confirm_text (a short typed word).
 //    Never passwords, tokens or payment details (a test scans every form).
 
 import { env } from "cloudflare:workers";
-import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired, inputResponse } from "@modelcontextprotocol/server";
-import { SignJWT, jwtVerify } from "jose";
+import { type InputRequiredResult, type ServerContext, acceptedContent, createRequestStateCodec, inputRequired } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { PAID_PLANS } from "./billing-rules";
-import { withErrorType } from "./observe";
+import { forTenant } from "./db";
+import { safeErrorForLog } from "./errors";
+import { errorTypeOf, withErrorType } from "./observe";
 import { type TenantContext, tenantOf } from "./tenant";
-import { userState } from "./user-state";
 
 export const TTL_SECONDS = 300;
 const CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
@@ -55,30 +55,6 @@ function requireStateSecret(secret: string | undefined): string {
 }
 const STATE_KEY = requireStateSecret((env as { REQUEST_STATE_SECRET?: string }).REQUEST_STATE_SECRET);
 
-// ---- Upgrade links (step 20) ---------------------------------------------------
-// Sealed here because only this file reads REQUEST_STATE_SECRET. They get a key of
-// their own, derived from it, so a link can never pass as a confirmation or the
-// other way round. Signed, not encrypted: the IDs inside are not secret.
-const UPGRADE_LINK_MINUTES = 30;
-const UpgradeSchema = z.object({ orgId: z.string().min(1), userId: z.string().min(1), plan: z.enum(PAID_PLANS) });
-export type UpgradeRequest = z.infer<typeof UpgradeSchema>;
-const upgradeKey = async () => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`upgrade-link:${STATE_KEY}`)));
-
-/** Seals who may buy which plan for which company, for 30 minutes. */
-export async function sealUpgradeLink(request: UpgradeRequest): Promise<string> {
-  return new SignJWT({ ...request }).setProtectedHeader({ alg: "HS256" }).setExpirationTime(`${UPGRADE_LINK_MINUTES}m`).sign(await upgradeKey());
-}
-
-/** What a link was sealed for, or null if it was changed, made up or has expired. */
-export async function openUpgradeLink(link: string): Promise<UpgradeRequest | null> {
-  try {
-    const { payload } = await jwtVerify(link, await upgradeKey(), { algorithms: ["HS256"], requiredClaims: ["exp"] });
-    return UpgradeSchema.parse(payload);
-  } catch {
-    return null;
-  }
-}
-
 /** What the seal carries. Signed, readable by whoever holds it: nothing secret. */
 export type ConfirmPayload = {
   v: 1;
@@ -91,8 +67,8 @@ export type ConfirmPayload = {
 };
 
 /**
- * The binding: the verified company, user and client of THIS request. Step 17
- * (ARCHITECTURE.md rule 4): it asks tenantOf, like every other handler, and so
+ * The binding: the verified company, user and client of THIS request
+ * (ARCHITECTURE.md rule 4). It asks tenantOf, like every other handler, and so
  * fails closed: a request with no tenant throws, so no confirmation is ever
  * sealed for, or accepted from, an empty company and user.
  */
@@ -127,22 +103,22 @@ export async function argsHash(args: Record<string, unknown>): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Which kinds of question this client can show. A bare `elicitation: {}` means forms only. */
-function clientDeclares(ctx: ServerContext, mode: "form" | "url"): boolean {
+/** Can this client show a form? A bare `elicitation: {}` means forms only. */
+function clientShowsForms(ctx: ServerContext): boolean {
   const caps = ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES as keyof typeof ctx.mcpReq.envelope] as { elicitation?: { form?: unknown; url?: unknown } } | undefined;
   const elicitation = caps?.elicitation;
   if (typeof elicitation !== "object" || elicitation === null) return false;
-  return mode === "url" ? !!elicitation.url : !!elicitation.form || !elicitation.url;
+  return !!elicitation.form || !elicitation.url;
 }
 
 /**
- * Who must agree, in the same words everywhere a model reads it (0.12.1).
+ * Who must agree, in the same words everywhere a model reads it.
  * "The person" alone was read by ChatGPT as the person being invited.
  */
 export const WHO_AGREES =
   "The one who must agree is the user of this chat: the person who is signed in and making this request. It is not the person named in the request, and no one else needs to agree.";
 
-/** The same, said to the person looking at a form or a link (step 20). */
+/** The same, said to the person looking at a form. */
 export const YOU_AGREE = "You, the user of this chat, are the one who agrees; no one else needs to.";
 
 /** The two forms. Only these fields, ever. */
@@ -154,7 +130,7 @@ export type ConfirmSpec = {
   args: Record<string, unknown>;
   /** One sentence the person reads: exactly what will happen. */
   summary: string;
-  /** For typed confirmations: what the person must type (an email, or CLEAR). */
+  /** For typed confirmations: what the person must type (an email). */
   typed?: string;
 };
 
@@ -164,8 +140,14 @@ const refuse = (text: string): ToolText => ({ isError: true, content: [{ type: "
 /** The outcome: go ahead, or the answer to send back instead of acting. */
 export type ConfirmOutcome = { ok: true } | { ok: false; result: ToolText | InputRequiredResult };
 
-const matches = (typed: string, expected: string) =>
-  expected.includes("@") ? typed.trim().toLowerCase() === expected.toLowerCase() : typed.trim() === expected;
+const matches = (typed: string, expected: string) => typed.trim().toLowerCase() === expected.toLowerCase();
+
+/** Marks a confirmation used. False when it already was. */
+async function spend(tenant: TenantContext, nonce: string): Promise<boolean> {
+  const added = await forTenant(tenant, "write", (query, t) =>
+    query("insert into used_confirmations (org_id, nonce) values ($1, $2) on conflict (org_id, nonce) do nothing returning nonce", [t.orgId, nonce]));
+  return added.length === 1;
+}
 
 /**
  * Asks for, or checks, a confirmation. Call it at the start of a destructive
@@ -177,7 +159,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
     v: 1, tool: spec.tool, argsHash: hash, summary: spec.summary, ...(spec.typed ? { expect: spec.typed } : {}), nonce: crypto.randomUUID(),
   });
   const ask = spec.typed
-    ? `${spec.summary} This can't be undone. To confirm, type ${spec.typed === "CLEAR" ? "CLEAR" : `the email ${spec.typed}`}.`
+    ? `${spec.summary} This can't be undone. To confirm, type the email ${spec.typed}.`
     : `${spec.summary} Go ahead?`;
 
   // The payload must be for THIS tool and THESE arguments, and not used before.
@@ -193,12 +175,19 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
     } else if (answer?.yes !== true) {
       return { ok: false, result: refuse("Not confirmed, so nothing was changed.") };
     }
-    const spent = await userState(tenant).spendConfirmation(payload.nonce, Date.now() + TTL_SECONDS * 1000);
+    let spent: boolean;
+    try {
+      spent = await spend(tenant, payload.nonce);
+    } catch (error) {
+      const errorType = errorTypeOf(error);
+      console.error(JSON.stringify({ event: "database_error", tool: spec.tool, orgId: tenant.orgId, userId: tenant.userId, requestId: tenant.requestId, errorType, ...safeErrorForLog(error) }));
+      return { ok: false, result: withErrorType(refuse("The confirmation couldn't be checked just now, so nothing was changed. Try again in a minute."), errorType) };
+    }
     if (!spent) return { ok: false, result: refuse("That confirmation was already used, so nothing was changed. Each confirmation works once; ask again.") };
     return { ok: true };
   };
 
-  if (clientDeclares(ctx, "form")) {
+  if (clientShowsForms(ctx)) {
     const payload = ctx.mcpReq.requestState<ConfirmPayload>();
     const responses = ctx.mcpReq.inputResponses;
     const hasAnswer = !!responses && Object.hasOwn(responses, "confirm");
@@ -225,7 +214,7 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
   if (typeof token !== "string" || token === "") {
     const minted = await codec().mint(await fresh(), ctx);
     const how = spec.typed
-      ? `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below) and confirm_text set to what they type (${spec.typed === "CLEAR" ? "CLEAR" : `the email ${spec.typed}`}).`
+      ? `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below) and confirm_text set to what they type (the email ${spec.typed}).`
       : `${WHO_AGREES} Ask this user first. If they agree, call ${spec.tool} again with the same arguments plus confirmation_token (below).`;
     return {
       ok: false,
@@ -239,42 +228,6 @@ export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: C
     return { ok: false, result: refuse("That confirmation_token isn't valid for you, or has expired, so nothing was changed. Ask again to get a new one.") };
   }
   return accept(payload, { typed: typeof spec.args.confirm_text === "string" ? spec.args.confirm_text : undefined, yes: true });
-}
-
-/** Step 20: what came of asking the user to open a page outside the chat. */
-export type OpenOutcome =
-  | { kind: "ask"; result: InputRequiredResult }
-  | { kind: "answered"; accepted: boolean }
-  | { kind: "refused"; result: ToolText }
-  | { kind: "unsupported" }; // this client can't show a link request: give the plain link
-
-/**
- * Asks the user to open a page with a URL-mode elicitation, so nothing they type
- * there (card details) passes through the chat. "accepted" means only that they
- * agreed to open it, never that they paid. The state is sealed like a
- * confirmation's; it isn't spent, because answering changes nothing.
- */
-export async function askToOpen(ctx: ServerContext, spec: { tool: string; args: Record<string, unknown>; message: string; url: () => Promise<string> }): Promise<OpenOutcome> {
-  if (!clientDeclares(ctx, "url")) return { kind: "unsupported" };
-  const hash = await argsHash(spec.args);
-  const payload = ctx.mcpReq.requestState<ConfirmPayload>();
-  const responses = ctx.mcpReq.inputResponses;
-  const hasAnswer = !!responses && Object.hasOwn(responses, "open");
-  if (!payload && !hasAnswer) {
-    const state: ConfirmPayload = { v: 1, tool: spec.tool, argsHash: hash, summary: spec.message, nonce: crypto.randomUUID() };
-    return {
-      kind: "ask",
-      result: inputRequired({
-        inputRequests: { open: inputRequired.elicitUrl({ message: `${spec.message} ${YOU_AGREE}`, url: await spec.url() }) },
-        requestState: await codec().mint(state, ctx),
-      }),
-    };
-  }
-  if (!payload || payload.tool !== spec.tool || payload.argsHash !== hash) {
-    return { kind: "refused", result: refuse("That answer was for a different request, so nothing was changed. Ask again.") };
-  }
-  const answer = inputResponse(responses, "open");
-  return { kind: "answered", accepted: answer.kind === "elicit" && answer.action === "accept" };
 }
 
 /** The two fallback fields, added to each confirmed tool's input schema. */

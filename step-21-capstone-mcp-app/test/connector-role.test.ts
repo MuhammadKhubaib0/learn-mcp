@@ -14,10 +14,10 @@ import { inTenantTransaction } from "../src/db";
 const url = env.HYPERDRIVE?.connectionString;
 const live = /^postgres(ql)?:\/\//.test(url ?? "") && !!env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
 const asConnector = <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) =>
-  inTenantTransaction(url, "role-check", "read", (q) => q<T>(sql, params));
+  inTenantTransaction("role-check", "read", (q) => q<T>(sql, params));
 
-// Every table in the two schemas, so a table added later is checked too.
-const ALL_TABLES = `select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname in ('public', 'staging')`;
+// Every table, so a table added later is checked too.
+const ALL_TABLES = `select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname = 'public'`;
 
 describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE_RETRY }, () => {
   it("can't skip row-level security: no BYPASSRLS, not a superuser, not in neon_superuser", async () => {
@@ -36,7 +36,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
     });
   });
 
-  it("reads only the business tables, the old spreadsheet, its tenants-catalog row, settings and policies; deletes only policy passages", async () => {
+  it("may do only what the code uses: read the audit log, and add and read used confirmations", async () => {
     const rows = await asConnector<{ t: string; s: boolean; i: boolean; u: boolean; d: boolean }>(`
       select t,
              has_table_privilege(current_user, t, 'SELECT') as s,
@@ -45,46 +45,17 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
              has_table_privilege(current_user, t, 'DELETE') as d
       from (${ALL_TABLES}) tables order by t`);
     const can = (right: "s" | "i" | "u" | "d") => rows.filter((r) => r[right]).map((r) => r.t);
-    expect(can("s")).toEqual([
-      "public.audit_log", "public.categories", "public.company_plans", "public.company_playbooks", "public.company_settings", "public.customers", "public.event_outbox", "public.import_rows", "public.imports", "public.order_items", "public.orders", "public.plans", "public.policy_documents", "public.policy_passages", "public.products", "public.sales_reports", "public.tenants", "staging.flat_sales",
-    ]);
-    // tenants (migration 0009) is read-only: the catalog is changed by the operator, never by a tool call.
-    // company_settings (migration 0010) and company_playbooks (migration 0013, step 10): a company's
-    // own row may be added and changed, never deleted.
-    // policy_documents and policy_passages (migration 0011): add_policy_document replaces a
-    // document's passages, so passages may be deleted (still only the caller's company, by RLS).
-    // imports and import_rows (migration 0014, step 12): the import tool and the queue consumer
-    // add and update them; an import's results are never deleted.
-    // sales_reports (migration 0015, step 13): start_sales_report adds one, the Workflow and
-    // approve_report update it; a report is never deleted.
-    // event_outbox (migration 0017, step 15): create_order adds events; only published_at
-    // may be updated (a column grant, so it isn't in the table-wide UPDATE list below).
-    expect(can("i")).toEqual(["public.company_playbooks", "public.company_settings", "public.event_outbox", "public.import_rows", "public.imports", "public.order_items", "public.orders", "public.policy_documents", "public.policy_passages", "public.sales_reports"]);
-    expect(can("u")).toEqual(["public.company_playbooks", "public.company_settings", "public.import_rows", "public.imports", "public.policy_documents", "public.sales_reports"]);
-    expect(can("d")).toEqual(["public.policy_passages"]);
+    // The business tables join these lists in README prompt 4, table by table.
+    expect(can("s")).toEqual(["public.audit_log", "public.used_confirmations"]);
+    expect(can("i")).toEqual(["public.used_confirmations"]);
+    expect(can("u")).toEqual([]);
+    expect(can("d")).toEqual([]);
   });
 
-  it("an event can't be changed once written: on event_outbox only published_at may be updated", async () => {
-    const cols = await asConnector<{ column_name: string }>(`
-      select column_name from information_schema.columns
-      where table_schema = 'public' and table_name = 'event_outbox'
-        and has_column_privilege(current_user, 'public.event_outbox', column_name, 'UPDATE')
-      order by column_name`);
-    expect(cols.map((c) => c.column_name)).toEqual(["published_at"]);
-    // And Postgres really refuses it: the privilege check happens before any
-    // row is looked at, so "where false" changes nothing even if it got through.
-    for (const column of ["data", "name", "org_id", "event_id", "occurred_at"]) {
-      // A write transaction, so Postgres checks the grant rather than refusing a read-only one.
-      const attempt = inTenantTransaction(url, "role-check", "write", (q) => q(`update public.event_outbox set ${column} = ${column} where false`));
-      await expect(attempt, column).rejects.toThrow(/permission denied/);
-    }
-  }, 60_000); // six separate connections (a catalog query and five refused updates)
-
-  it("can't change the schema: no CREATE in either schema", async () => {
+  it("can't change the schema: no CREATE", async () => {
     const [rights] = await asConnector(`
-      select has_schema_privilege(current_user, 'public', 'CREATE') as public_create,
-             has_schema_privilege(current_user, 'staging', 'CREATE') as staging_create`);
-    expect(rights).toEqual({ public_create: false, staging_create: false });
+      select has_schema_privilege(current_user, 'public', 'CREATE') as public_create`);
+    expect(rights).toEqual({ public_create: false });
   });
 
   it("neither the connector nor the owner may TRUNCATE any table (TRUNCATE skips row-level security)", async () => {
@@ -108,12 +79,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
 
   it("every table holding company rows has row-level security ENABLED and FORCED", async () => {
     const rows = await asConnector<{ t: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(`${COMPANY_TABLES} order by 1`);
-    // 10 from step 06, plus the tenants catalog (0009), company settings (0010), the two policy tables (0011)
-    // company playbooks (0013, step 10), imports and import_rows (0014, step 12), sales_reports (0015, step 13)
-    // and event_outbox (0017, step 15).
-    // ...and audit_log (0019, step 16).
-    // ...and company_plans, checkout_sessions and stripe_events (0020, step 20).
-    expect(rows.length).toBe(23);
+    expect(rows.map((r) => r.t)).toEqual(["public.audit_log", "public.used_confirmations"]);
     expect(rows.filter((r) => !r.relrowsecurity || !r.relforcerowsecurity).map((r) => r.t)).toEqual([]);
   });
 
@@ -128,21 +94,14 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
     for (const { t, policies } of rows) {
       // A second permissive policy would be OR-ed in and could widen access; a
       // WITH CHECK of true would let a company write rows for another.
-      // audit_log (0019) also has one RESTRICTIVE policy: it is AND-ed with
+      // audit_log also has one RESTRICTIVE policy: it is AND-ed with
       // tenant_isolation, so it can only narrow access (delete only old rows).
       const restrictive = t === "public.audit_log"
         ? [{ name: "delete_only_old", permissive: "RESTRICTIVE", roles: "{public}", cmd: "DELETE", qual: "(at < (now() - '90 days'::interval))", with_check: null }]
         : [];
-      // checkout_sessions (0020) has a second permissive policy, for one role only: the
-      // owner of the webhook's lookup function, which stockroom_app can't switch to
-      // (billing-live.test.ts tests 13 and 14).
-      const lookup = t === "public.checkout_sessions"
-        ? [{ name: "webhook_lookup", permissive: "PERMISSIVE", roles: "{stockroom_checkout_lookup}", cmd: "SELECT", qual: "true", with_check: null }]
-        : [];
       expect([...policies].sort((a, b) => a.name.localeCompare(b.name)), t).toEqual([
         ...restrictive,
         { name: "tenant_isolation", permissive: "PERMISSIVE", roles: "{public}", cmd: "ALL", qual: RULE, with_check: RULE },
-        ...lookup,
       ]);
     }
   });

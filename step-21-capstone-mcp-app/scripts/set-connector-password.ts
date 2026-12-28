@@ -1,22 +1,17 @@
-// Gives the connector role (stockroom_app, made by migration 0006) a new random
+// Gives the connector role (stockroom_app, made by migration 0001) a new random
 // password on ONE Neon branch, and writes its connection string into a
 // git-ignored env file. Runs on your computer as the owner role:
-//   npm run db:connector              -> dev branch:  .dev.vars gets
-//        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE (wrangler dev and tests)
-//   npm run db:connector:step-20      -> graded branch: .dev.vars.step-20 gets
-//        CONNECTOR_DATABASE_URL (the origin for `wrangler hyperdrive create`)
-//   npm run db:connector:enterprise   -> the enterprise project's dev branch:
-//        .dev.vars gets CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE
-//   npm run db:connector:enterprise:step-20 -> its step-20 branch:
-//        .dev.vars.step-20 gets ENTERPRISE_CONNECTOR_DATABASE_URL
-//   (--from names the owner string to use; MIGRATION_DATABASE_URL by default.)
+//   npm run db:connector             -> dev branch: .dev.vars gets
+//        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE (cf dev and tests)
+//   npm run db:connector:production  -> production branch: .dev.vars.production
+//        gets CONNECTOR_DATABASE_URL (for the Hyperdrive config)
 //
 // Plan (why it looks like this):
 // 1. The password never appears anywhere you can see it: not on screen, not in
 //    chat, not in Git. It goes from memory straight into the git-ignored file.
 // 2. One password per branch: Neon roles and passwords belong to a branch, so dev
 //    and production never share a credential. Running it again rotates the
-//    password (then update Hyperdrive too, for the graded branch).
+//    password (then update Hyperdrive too, for production).
 // 3. The connector string is the owner's DIRECT string with the user and password
 //    swapped: same endpoint, same sslmode=verify-full. Direct, because Hyperdrive
 //    does the pooling itself (Cloudflare's Neon guide).
@@ -35,7 +30,7 @@ function fail(message: string): never {
 function arg(name: string): string {
   const i = process.argv.indexOf(name);
   const value = i >= 0 ? process.argv[i + 1] : undefined;
-  if (!value) fail(`Missing ${name}. Use the npm scripts: npm run db:connector (or db:connector:step-20).`);
+  if (!value) fail(`Missing ${name}. Use the npm scripts: npm run db:connector (or db:connector:production).`);
   return value;
 }
 
@@ -47,12 +42,10 @@ if (!/^\.dev\.vars(\.[a-z0-9-]+)?$/.test(outFile) || outFile === ".dev.vars.exam
 }
 if (!/^[A-Z][A-Z0-9_]*$/.test(key)) fail(`--key must be an env variable name, not ${key}.`);
 
-const fromKey = process.argv.includes("--from") ? arg("--from") : "MIGRATION_DATABASE_URL";
-if (!/^([A-Z][A-Z0-9]*_)?MIGRATION_DATABASE_URL$/.test(fromKey)) fail(`--from must name an owner string such as ENTERPRISE_MIGRATION_DATABASE_URL, not ${fromKey}.`);
-const ownerUrl = process.env[fromKey];
-if (!ownerUrl || !/^postgres(ql)?:\/\//.test(ownerUrl)) fail(`${fromKey} (the owner's DIRECT string) is missing.`);
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+if (!ownerUrl || !/^postgres(ql)?:\/\//.test(ownerUrl)) fail("MIGRATION_DATABASE_URL (the owner's DIRECT string) is missing.");
 const target = new URL(ownerUrl);
-if (target.hostname.includes("-pooler.")) fail(`${fromKey} is the pooled string; use the direct one.`);
+if (target.hostname.includes("-pooler.")) fail(`MIGRATION_DATABASE_URL is the pooled string; use the direct one.`);
 
 // 32 random bytes in base64url: about 256 bits, far above Neon's minimum, and
 // only letters, digits, - and _, so it needs no escaping in a URL or in SQL.
@@ -64,7 +57,7 @@ await client.connect();
 const endpoint = target.hostname.split(".")[0];
 try {
   const { rowCount } = await client.query("select 1 from pg_roles where rolname = $1", [ROLE]);
-  if (!rowCount) fail(`${ROLE} doesn't exist on ${endpoint}. Run the migrations on this branch first (0006 creates it).`);
+  if (!rowCount) fail(`${ROLE} doesn't exist on ${endpoint}. Run the migrations on this branch first (0001 creates it).`);
   // ALTER ROLE can't take $1 parameters, so the password is quoted with pg's own
   // escaping. It is never logged: no console output contains it.
   await client.query(`alter role ${ROLE} with password ${client.escapeLiteral(password)}`);

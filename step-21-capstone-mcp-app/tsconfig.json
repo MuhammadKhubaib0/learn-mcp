@@ -13,8 +13,7 @@
     // The bundler compiles one file at a time, so every file must be safe to compile alone.
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    // The Node scripts (npm run embed) import the pure helpers from src/ with
-    // their ".ts" extension, because Node runs TypeScript files as they are and
+    // The Node scripts import files with their ".ts" extension, because Node runs TypeScript files as they are and
     // needs the real file name. Allowed only because nothing is emitted.
     "allowImportingTsExtensions": true,
 
@@ -28,5 +27,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "auth.schema.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/**/*.d.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "auth.schema.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/**/*.d.ts"],
+  // It renders screen parts, so widgets/tsconfig.json checks it (JSX and browser types).
+  "exclude": ["test/widget-helpers.test.ts"]
 }

@@ -1,4 +1,4 @@
-// Step 16, prompt 3 (risk R6): where an authorization code may be sent.
+// Where an authorization code may be sent (risk R6).
 // A redirect URI must be one the client registered AND on our allowlist (the
 // Claude and ChatGPT callbacks, or loopback); anything else never gets a code.
 import { exports } from "cloudflare:workers";

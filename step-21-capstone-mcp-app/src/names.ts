@@ -1,6 +1,6 @@
-// Names people choose (step 16, risk R9 in SECURITY.md): display names at
+// Names people choose (risk R9 in SECURITY.md): display names at
 // sign-up and company names. Anyone can sign up, so a name is outsider-written
-// text that later appears in tool results (list_company_members, whoami,
+// text that later appears in tool results (list_company_members, get_started,
 // invitations). It must be short, one line, and plain.
 //
 // Rules: trimmed; 1 to MAX_NAME characters; no control characters (which

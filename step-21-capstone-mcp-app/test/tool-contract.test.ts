@@ -1,28 +1,15 @@
-// Step 17, prompt 3: the tool contract (offline, runs in CI).
+// The tool contract (offline).
 //
 // Why: tool names, titles, descriptions and annotations are what the model
-// reads to choose a tool. Unit and integration tests don't notice when one is
-// renamed, dropped, or loses a hint; a client would, after release. This file
-// pins the contract so any change to it is a deliberate, reviewed edit here:
-// - the exact list of 32 tools;
-// - every tool has a title, a description within a budget, an output schema
-//   and all four annotations;
-// - read-only tools are never destructive; every destructive tool asks for a
-//   confirmation (its input has confirmation_token), and the confirmed tools
-//   are exactly the seven listed in CONFIRMED (SECURITY.md, R2);
-// - each screen is linked from exactly the tools that should open it;
-// - every handler is withTenant(<its own name>) (ARCHITECTURE.md rule 6);
-// - no tool's input names a company or a user, and every input schema is
-//   strict (ARCHITECTURE.md rule 10; the live version is in tenant.test.ts);
-// - server/discover sends the short tool-choice instructions, and every tool
-//   they name exists (so a rename can't leave them pointing at nothing).
-// It builds the server in the Workers runtime and reads what tools/list would
-// send, so it needs no database, no sign-in and no network.
+// reads to choose a tool. Other tests don't notice when one is renamed, dropped,
+// or loses a hint; a client would, after release. This file pins the contract,
+// so any change to it is a deliberate, reviewed edit here. It builds the server
+// in the Workers runtime and reads what tools/list would send, so it needs no
+// database, no sign-in and no network.
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { SERVER_INSTRUCTIONS, WRAPPED_TOOL, createServer } from "../src/server";
-import { SKILL_FILES } from "../src/skills.generated";
 import { WIDGET_URIS } from "../src/widgets";
 
 type Annotations = { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
@@ -42,59 +29,34 @@ const schemas = () => Object.entries((createServer() as unknown as { _registered
 const handlers = () => Object.entries((createServer() as unknown as { _registeredTools: Record<string, { handler?: unknown }> })._registeredTools)
   .map(([name, t]) => [name, t.handler] as const);
 
-// The tool list. Adding, renaming or removing a tool means changing this list
-// on purpose, and re-running the eval set (evals/) for the tools it touches.
-const TOOLS = [
-  "add_policy_document", "add_to_draft", "answer_business_question", "approve_report", "bulk_import_orders",
-  "clear_draft", "compare_designs", "create_order", "describe_schema", "find_products",
-  "generate_sales_report", "get_audit_log", "get_company_settings", "get_import_status", "get_my_plan", "get_report_status",
-  "get_sales_summary", "invite_member", "list_company_members", "list_my_companies", "list_orders",
-  "list_recent_events", "open_order_form", "remove_member", "search_sales_policy", "start_sales_report",
-  "submit_draft", "update_company_playbook", "update_company_settings", "upgrade_plan", "view_draft", "whoami",
-];
+// The tool list. Adding, renaming or removing a tool means changing this list on purpose.
+const TOOLS = ["get_audit_log", "get_started", "invite_member", "list_company_members", "remove_member"];
 
-// The tools that need the person's confirmation: six from step 16 (prompt 4),
-// and invite_member from step 18 (REVIEW.md, "Review 1"): it gives access.
-// Step 20 adds the two report tools: a year or more uses 20 of the month's calls.
-const CONFIRMED = ["add_policy_document", "bulk_import_orders", "clear_draft", "generate_sales_report", "invite_member", "remove_member", "start_sales_report", "update_company_playbook", "update_company_settings"];
+// The tools that need the person's confirmation: they give or end access.
+const CONFIRMED = ["invite_member", "remove_member"];
 
-// Which screen each tool opens (MCP Apps, step 9 onward).
-const SCREENS: Record<string, string> = {
-  whoami: WIDGET_URIS.hello,
-  list_orders: WIDGET_URIS["orders-table"],
-  get_sales_summary: WIDGET_URIS["sales-chart"],
-  open_order_form: WIDGET_URIS["order-form"],
-  answer_business_question: WIDGET_URIS["kpi-card"],
-  view_draft: WIDGET_URIS["kpi-card"],
-  get_import_status: WIDGET_URIS["kpi-card"],
-  get_report_status: WIDGET_URIS["task-status"],
-  generate_sales_report: WIDGET_URIS["task-status"],
-  get_my_plan: WIDGET_URIS["plan-card"],
-};
+// Which screen each tool opens (MCP Apps). None yet: the screens come in README prompt 5.
+const SCREENS: Record<string, string> = {};
 
 // A description is a prompt for the model: long enough to say when to use the
-// tool and when not to, short enough that 32 of them stay cheap in context.
+// tool and when not to, short enough that all of them stay cheap in context.
 const MIN_DESCRIPTION = 150;
 const MAX_DESCRIPTION = 1200;
 const MAX_TITLE = 60;
-// generate_sales_report answers with a task handle to clients that support MCP
-// Tasks and a plain result to the rest, so it has no single output schema.
-const NO_OUTPUT_SCHEMA = ["generate_sales_report"];
 
 describe("the tool contract (offline)", () => {
-  it("1. the server registers exactly these 32 tools", () => {
+  it("1. the server registers exactly these tools", () => {
     expect(tools().map(([name]) => name).sort()).toEqual([...TOOLS].sort());
   });
 
-  it("2. every tool has a short title, a description within the budget, and an output schema (except the task tool)", () => {
+  it("2. every tool has a short title, a description within the budget, and an output schema", () => {
     for (const [name, t] of tools()) {
       expect(t.title?.trim(), `${name}: title`).toBeTruthy();
       expect(t.title!.length, `${name}: title length`).toBeLessThanOrEqual(MAX_TITLE);
       const d = t.description ?? "";
       expect(d.length, `${name}: description at least ${MIN_DESCRIPTION} characters`).toBeGreaterThanOrEqual(MIN_DESCRIPTION);
       expect(d.length, `${name}: description at most ${MAX_DESCRIPTION} characters`).toBeLessThanOrEqual(MAX_DESCRIPTION);
-      if (NO_OUTPUT_SCHEMA.includes(name)) expect(t.outputSchema, `${name}: no single output schema`).toBeUndefined();
-      else expect(t.outputSchema, `${name}: outputSchema`).toBeDefined();
+      expect(t.outputSchema, `${name}: outputSchema`).toBeDefined();
     }
   });
 
@@ -116,10 +78,10 @@ describe("the tool contract (offline)", () => {
     }
   });
 
-  it("5. the confirmed tools are exactly these nine, and every destructive tool is one of them", () => {
+  it("5. the confirmed tools are exactly these two, and every destructive tool is one of them", () => {
     const confirmed = tools().filter(([, t]) => t.inputSchema?.shape && "confirmation_token" in t.inputSchema.shape).map(([n]) => n).sort();
     expect(confirmed).toEqual([...CONFIRMED].sort());
-    // 0.12.1: invite_member says who confirms, so a client doesn't wait for the invited person.
+    // It says who confirms, so a client doesn't wait for the invited person.
     expect(tools().find(([n]) => n === "invite_member")![1].description).toContain("It is not the person named in the request, and no one else needs to agree.");
     for (const [name, t] of tools()) {
       if (t.annotations?.destructiveHint === true) expect(CONFIRMED, `${name} is destructive, so it must ask for a confirmation`).toContain(name);
@@ -166,24 +128,8 @@ describe("the tool contract (offline)", () => {
     const discover = (createServer().server as unknown as { _ondiscover: () => { instructions?: string } })._ondiscover();
     expect(discover.instructions).toBe(SERVER_INSTRUCTIONS);
     expect(SERVER_INSTRUCTIONS.length, "instructions stay short").toBeLessThanOrEqual(700);
-    // The eval failures they're for: case 8, case 22 and case 13.
-    for (const tool of ["compare_designs", "list_recent_events", "add_to_draft"]) expect(SERVER_INSTRUCTIONS).toContain(tool);
     const named = SERVER_INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
     expect(named.length).toBeGreaterThan(0);
     for (const name of named) expect(TOOLS, `instructions name ${name}, which isn't a tool`).toContain(name);
-  });
-
-  it("10. the sales review skill names only real tools, reads the fiscal year for a quarter, and allows no forecast (step 19)", () => {
-    // skills.test.ts checks the served copy, live; this one runs offline.
-    const text = Object.values(SKILL_FILES["monthly-sales-review"]!).join("\n");
-    const fields = ["group_by", "data_range", "last_order_date", "fiscal_year_start_month"];
-    const named = [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)/g)].map((m) => m[1]!).filter((n) => !fields.includes(n));
-    for (const name of named) expect(TOOLS, `the skill names ${name}, which isn't a tool`).toContain(name);
-    for (const tool of ["get_company_settings", "get_sales_summary", "list_orders"]) expect(named).toContain(tool);
-    expect(text).toContain("Stockroom has no forecast");
-    // For clients that don't load skills, the chart's tool says the same two things itself.
-    const summary = tools().find(([n]) => n === "get_sales_summary")![1].description!;
-    expect(summary).toContain("There is NO forecast");
-    expect(summary).toContain("get_company_settings");
   });
 });

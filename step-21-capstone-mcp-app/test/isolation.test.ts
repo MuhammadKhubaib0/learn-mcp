@@ -1,10 +1,9 @@
-// Only admins see who is in the company, and never another company's people.
+// Only managers see who is in the company, and never another company's people.
 // Tested with real tokens for different people, through /mcp.
 //
 // Why these tests: a cross-user or cross-company leak fails a step outright.
 // A member asks for the admin-only tool and gets a clear "not allowed", while
-// the admin gets the list. (Sales data isolation between companies is tested
-// in sales-tools.test.ts and sales-queries.test.ts.)
+// the admin gets the list. (More doors: tenancy/cross-tenant.test.ts.)
 
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
@@ -37,8 +36,8 @@ describe("list_company_members is admin-only", () => {
     expect(result.structuredContent).toMatchObject({
       truncated: false,
       members: [
-        expect.objectContaining({ userId: admin.userId, name: "Ayesha", role: "admin" }),
-        expect.objectContaining({ userId: member.userId, name: "Hina", email: member.email, role: "member" }),
+        expect.objectContaining({ userId: admin.userId, name: "Ayesha", role: "manager" }),
+        expect.objectContaining({ userId: member.userId, name: "Hina", email: member.email, role: "staff" }),
       ],
     });
   });
@@ -48,7 +47,7 @@ describe("list_company_members is admin-only", () => {
     const member = await joinAsMember(admin, "Hina");
     const result = await asUser(member.accessToken, () => callTool("list_company_members"));
     expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toMatch(/^Not allowed \(403\): only company admins/);
+    expect(result.content[0]!.text).toMatch(/^Not allowed \(403\): only managers/);
     expect(result.content[0]!.text).not.toContain(admin.email);
     expect(result.structuredContent).toBeUndefined();
   });

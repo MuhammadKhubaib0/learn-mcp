@@ -26,7 +26,7 @@ export type ToolResultState<T> =
 export function useToolResult<T>(name: string): { app: App | null; state: ToolResultState<T> } {
   const [result, setResult] = useState<ToolResultState<T> | null>(null);
   const { app, isConnected, error } = useApp({
-    appInfo: { name, version: "0.10.0" },
+    appInfo: { name, version: "0.16.0" },
     capabilities: {},
     // Handlers go on BEFORE the app connects, or the first result can be missed.
     onAppCreated: (created) => {

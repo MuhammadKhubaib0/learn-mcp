@@ -1,7 +1,6 @@
 // The test client itself (offline, no server, no database).
 //
-// Why this exists (step 18, NOTES.md "Full test suite on the step-18-dev
-// branches"): asUser() used to keep the bearer in one module-level variable.
+// Why this exists: asUser() used to keep the bearer in one module-level variable.
 // When Vitest timed out an attempt, that attempt kept running while the retry
 // started; whichever asUser() ended first put back a stale token, so the
 // retry's confirm call went out as ANOTHER user and the server (correctly)

@@ -1,12 +1,11 @@
-// Step 16, prompt 3 (risk R3): the scope gate in src/scopes.ts.
+// The scope gate in src/scopes.ts (risk R3).
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { createMcpHandler } from "agents/mcp/server";
 import { McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { isInsufficientScopeError } from "better-auth/oauth2";
 import { z } from "zod";
-import { LIVE_RETRY } from "./live-retry";
-import { asUser, callTool, modernRaw, callConfirmed } from "./mcp-client";
+import { asUser, callTool, modernRaw } from "./mcp-client";
 import { type Connected, connect, postJson, signUpAndConnect, uniqueEmail } from "./oauth";
 import { createServer } from "../src/server";
 import {
@@ -36,26 +35,23 @@ describe("the scope map (offline)", () => {
     }
   });
 
-  it("3. the admin tools are exactly the nine that check the admin role: eight writers need write AND admin, the audit log read AND admin", () => {
-    expect([...ADMIN_TOOLS].sort()).toEqual([
-      "add_policy_document", "approve_report", "bulk_import_orders", "get_audit_log", "invite_member", "remove_member", "update_company_playbook", "update_company_settings", "upgrade_plan",
-    ]);
-    for (const t of ADMIN_TOOLS) expect(TOOL_SCOPES[t]).toEqual(t === "get_audit_log" ? [SCOPE_READ, SCOPE_ADMIN] : [SCOPE_WRITE, SCOPE_ADMIN]);
+  it("3. the admin tools are exactly the four that check the role: writers need write AND admin, readers read AND admin", () => {
+    expect([...ADMIN_TOOLS].sort()).toEqual(["get_audit_log", "invite_member", "list_company_members", "remove_member"]);
+    for (const t of ADMIN_TOOLS) expect(TOOL_SCOPES[t]).toEqual(["get_audit_log", "list_company_members"].includes(t) ? [SCOPE_READ, SCOPE_ADMIN] : [SCOPE_WRITE, SCOPE_ADMIN]);
   });
 
   it("4. fails closed: an unknown method or tool is 'unmapped', and notifications and responses need nothing", () => {
     expect(scopesFor({ jsonrpc: "2.0", id: 1, method: "admin/dropEverything" })).toEqual({ method: "admin/dropEverything", unmapped: true });
-    expect(scopesFor(call("delete_all_orders"))).toEqual({ method: "tools/call", tool: "delete_all_orders", unmapped: true });
+    expect(scopesFor(call("delete_everything"))).toEqual({ method: "tools/call", tool: "delete_everything", unmapped: true });
     expect(scopesFor({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
     expect(scopesFor({ jsonrpc: "2.0", id: 3, result: {} })).toBeNull();
     expect(scopesFor({ jsonrpc: "2.0", id: 1, method: "tools/list" })).toEqual({ method: "tools/list", scopes: [] });
-    expect(METHOD_SCOPES["tasks/cancel"]).toEqual([SCOPE_WRITE]);
   });
 
-  it("4b. every request method the server actually registers (core, Tasks, Events, Skills) is in the map", () => {
+  it("4b. every request method the server actually registers is in the map", () => {
     const server = createServer() as unknown as { server: { _requestHandlers: Map<string, unknown> } };
     const registered = [...server.server._requestHandlers.keys()];
-    expect(registered.length).toBeGreaterThan(10);
+    expect(registered).toEqual(expect.arrayContaining(["tools/list", "tools/call"])); // the list is really read
     const unmapped = registered.filter((m) => m !== "tools/call" && !(m in METHOD_SCOPES));
     expect(unmapped, "methods the server answers but the scope map doesn't know").toEqual([]);
   });
@@ -68,9 +64,10 @@ describe("the scope map (offline)", () => {
 
 describe("the gate (offline)", () => {
   it("6. enforce: a missing scope throws Better Auth's insufficient_scope error naming exactly the missing scope", async () => {
-    const err = await checkScopes(post(call("create_order")), [SCOPE_READ], "enforce", {}).catch((e) => e);
+    const err = await checkScopes(post(call("invite_member")), [SCOPE_READ], "enforce", {}).catch((e) => e);
     expect(isInsufficientScopeError(err)).toBe(true);
     expect(JSON.stringify(err)).toContain(SCOPE_WRITE);
+    expect(JSON.stringify(err)).toContain(SCOPE_ADMIN);
     const adminErr = await checkScopes(post(call("remove_member")), [SCOPE_READ, SCOPE_WRITE], "enforce", {}).catch((e) => e);
     expect(isInsufficientScopeError(adminErr)).toBe(true);
     expect(JSON.stringify(adminErr)).toContain(SCOPE_ADMIN);
@@ -79,13 +76,13 @@ describe("the gate (offline)", () => {
   });
 
   it("7. enforce: an unmapped method or tool is refused with 403; report: it's logged as scope_missing and runs", async () => {
-    const refused = await checkScopes(post(call("delete_all_orders")), ALL, "enforce", {});
+    const refused = await checkScopes(post(call("delete_everything")), ALL, "enforce", {});
     expect(refused?.status).toBe(403);
     expect(((await refused!.json()) as { error: { code: number } }).error.code).toBe(-32003);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       expect(await checkScopes(post({ jsonrpc: "2.0", id: 1, method: "admin/dropEverything" }), [], "report", { orgId: "o" })).toBeUndefined();
-      expect(await checkScopes(post(call("create_order")), [SCOPE_READ], "report", { orgId: "o" })).toBeUndefined();
+      expect(await checkScopes(post(call("invite_member")), [SCOPE_READ], "report", { orgId: "o" })).toBeUndefined();
       const lines = log.mock.calls.map((c) => String(c[0]));
       expect(lines.some((l) => l.includes('"scope_missing"') && l.includes('"reason":"unmapped"'))).toBe(true);
       expect(lines.some((l) => l.includes('"scope_missing"') && l.includes(SCOPE_WRITE) && l.includes('"mode":"report"'))).toBe(true);
@@ -143,7 +140,7 @@ describe("the gate (offline)", () => {
   });
 });
 
-// A second person in an existing company, as a plain member (as in isolation.test.ts and tenant.test.ts).
+// A second person in an existing company, as a plain member.
 async function joinAsMember(company: Connected, name: string): Promise<Connected> {
   const email = uniqueEmail();
   const password = "correct-horse-member";
@@ -158,7 +155,7 @@ async function joinAsMember(company: Connected, name: string): Promise<Connected
   return { ...tokens, userId, orgId: company.orgId, email };
 }
 
-describe.skipIf(!/^postgres(ql)?:\/\//.test(env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ?? ""))("the gate through /mcp (live, enforce mode in tests)", { timeout: 60_000, retry: LIVE_RETRY }, () => {
+describe("the gate through /mcp (enforce mode in tests)", { timeout: 60_000 }, () => {
   const PASSWORD = "correct-horse-battery";
   let admin: Connected;
   const reconnect = async (c: Connected, scope: string) => ({ ...c, ...(await connect(c.email, PASSWORD, undefined, scope)) });
@@ -166,31 +163,31 @@ describe.skipIf(!/^postgres(ql)?:\/\//.test(env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONN
   it("10. a read-only token: reads work, a write gets 403 insufficient_scope naming stockroom:write and our metadata", async () => {
     admin = await signUpAndConnect("Scope Admin");
     const readOnly = await reconnect(admin, "openid stockroom:read");
-    const read = await asUser(readOnly.accessToken, () => callTool("whoami"));
+    const read = await asUser(readOnly.accessToken, () => callTool("get_started"));
     expect(read.isError, JSON.stringify(read)).toBeFalsy();
-    const res = await exports.default!.fetch(post(call("clear_draft"), {
+    const res = await exports.default!.fetch(post(call("invite_member"), {
       host: "localhost", authorization: `Bearer ${readOnly.accessToken}`, accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "clear_draft",
+      "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "invite_member",
     }));
     await res.text();
     expect(res.status).toBe(403);
     const challenge = res.headers.get("www-authenticate") ?? "";
     expect(challenge).toMatch(/error="insufficient_scope"/);
-    expect(challenge).toMatch(/scope="stockroom:write"/);
+    expect(challenge).toMatch(/scope="[^"]*stockroom:write/);
     expect(challenge).toMatch(/resource_metadata="[^"]*oauth-protected-resource/);
   });
 
-  it("11. an admin without stockroom:admin is refused an admin tool by the scope; with it, the tool runs", async () => {
+  it("11. a manager without stockroom:admin is refused a manager tool by the scope; with it, the tool runs", async () => {
     const noAdmin = await reconnect(admin, "openid stockroom:read stockroom:write");
-    const refused = await asUser(noAdmin.accessToken, () => modernRaw(3, "tools/call", { name: "update_company_settings", arguments: { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 1 } }));
+    const refused = await asUser(noAdmin.accessToken, () => modernRaw(3, "tools/call", { name: "list_company_members", arguments: {} }));
     expect(refused.status).toBe(403);
-    const ok = await asUser(admin.accessToken, () => callConfirmed("update_company_settings", { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 1 }));
+    const ok = await asUser(admin.accessToken, () => callTool("list_company_members"));
     expect(ok.isError, JSON.stringify(ok)).toBeFalsy();
   });
 
-  it("12. both guards: a MEMBER whose token has stockroom:admin is still refused by the role check in the database", async () => {
+  it("12. both guards: a STAFF member whose token has stockroom:admin is still refused by the role check in the database", async () => {
     const member = await joinAsMember(admin, "Scoped Member");
-    const result = await asUser(member.accessToken, () => callConfirmed("update_company_settings", { currency: "USD" }));
+    const result = await asUser(member.accessToken, () => callTool("list_company_members"));
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toMatch(/^Not allowed \(403\)/);
   });

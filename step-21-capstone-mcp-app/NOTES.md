@@ -4,9 +4,9 @@ Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** design approved on 29 December 2026 (README prompt 2). No Stockroom Inventory code is written yet: this folder still holds step 20's sales code.
+**Status:** the base is ready (README prompt 3): sign-in, companies, roles, invitations and the audit log, on step 21's own databases. Products, stock and orders come in prompt 4.
 
-> **Don't deploy from this folder before prompt 3 is done.** Its config still names step 20's live sign-in database, KV and Hyperdrive.
+> **Don't deploy yet.** The two Worker secrets aren't set.
 
 ## The product in one sentence
 
@@ -192,6 +192,31 @@ The server sends no email, so the manager passes the link on.
 
 - 210 source and config files copied. Only the Worker's name changed, to `learn-mcp-step-21`.
 - Install, typecheck, architecture check and build passed. No tests were run.
+
+## Prompt 3: our own base (29 December)
+
+**Removed:** all the sales code, as listed above. The evaluation scripts and the skill builder went too. Prompts 6 and 7 can bring them back from commit `0d4ad40`.
+
+**Step 21's own resources.** Nothing here can reach step 20.
+
+| Resource | Name | State |
+| --- | --- | --- |
+| D1, sign-in | `learn-mcp-step-21-auth` (`8caa4e9a…`) | Created, both sign-in migrations applied |
+| Neon | `learn-mcp-inventory`, branches `production` (`ep-square-haze`) and `dev` (`ep-curly-sun`) | Migration 0001 applied to both, with my approval. Each has its own app password |
+| Hyperdrive | `learn-mcp-step-21` (`1a1f0606…`) | Created by me. Checked: caching off, user `stockroom_app`, the `production` branch |
+| Rate limits | Namespaces 2101, 2102 and 2103 | Made by the first deploy |
+
+It uses the same free Cloudflare account as step 20, so the `step20` profile name stays.
+
+**Built now:** 5 of the 21 tools (`get_started`, `list_company_members`, `get_audit_log`, `invite_member`, `remove_member`) and 2 of the 10 tables (`audit_log`, `used_confirmations`).
+
+**Small choices made while building:**
+- **Better Auth's own invitation and member endpoints are off.** Our link, with its rules, is the only way into a company.
+- **A link also stops working if the manager who made it is no longer a manager.**
+- **Audit rows older than 90 days are deleted when the company writes a new one.** Step 20 used a timer in a Durable Object, which this product doesn't have.
+- **The limit is 60 tool calls a minute per person.**
+
+**Checks:** the typecheck, the build and the architecture check pass. All 26 test files passed on my laptop, run in small groups because memory is low, with the database tests on the `dev` branch. They were not run as one full suite, and there is no CI for this step yet (prompt 7).
 
 ## Reflection
 

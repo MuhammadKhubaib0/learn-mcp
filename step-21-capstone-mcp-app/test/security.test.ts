@@ -1,4 +1,4 @@
-// The security review (README prompt 8), as tests: each fix, and each OAuth
+// Security rules, as tests: each fix, and each OAuth
 // rule we rely on Better Auth for, is checked so a later change can't quietly
 // undo it.
 
@@ -133,6 +133,14 @@ describe("secrets and extra endpoints", () => {
     const signUp = await postJson("/api/auth/sign-up/email", { name: "NoJwt", email, password: "correct-horse-7" });
     const response = await call("/api/auth/token", { headers: { cookie: cookiesFrom(signUp) } });
     expect(response.status).toBe(404);
+  });
+
+  it("has the plugin's own invitation and member endpoints turned off: ours are the only way in", async () => {
+    const email = uniqueEmail();
+    const cookie = cookiesFrom(await postJson("/api/auth/sign-up/email", { name: "NoPlugin", email, password: "correct-horse-9" }));
+    for (const path of ["invite-member", "accept-invitation", "remove-member", "update-member-role"]) {
+      expect((await postJson(`/api/auth/organization/${path}`, { email, role: "admin", invitationId: "x", memberIdOrEmail: email, memberId: "x" }, cookie)).status, path).toBe(404);
+    }
   });
 
   it("never lets another site post to the auth endpoints with the user's cookies (origin check)", async () => {

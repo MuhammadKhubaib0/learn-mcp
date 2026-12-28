@@ -1,4 +1,4 @@
-// Step 16, prompt 5 (risk R9): display and company names (src/names.ts).
+// Display and company names (src/names.ts, risk R9).
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { postJson, uniqueEmail } from "./oauth";

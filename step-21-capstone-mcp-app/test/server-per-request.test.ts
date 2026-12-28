@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 import { LEGACY_VERSION, legacyCall, legacyInitialize, modernCall } from "./mcp-client";
 import { UNTRUSTED_NOTICE } from "../src/server";
 
-// whoami is read-only and needs no database, so it is a safe tool to probe with.
-// Since step 16 (risk R1) its result is the data, then the untrusted-text notice,
+// get_started is read-only and needs no database, so it is a safe tool to probe with.
+// Its result (risk R1) is the data, then the untrusted-text notice,
 // with the field list in _meta, so this also proves both protocol versions get it.
-const listCall = { name: "whoami", arguments: {} };
+const listCall = { name: "get_started", arguments: {} };
 const listResult = {
   content: [{ type: "text" }, { type: "text", text: UNTRUSTED_NOTICE }],
   _meta: { "io.stockroom/untrusted": ["name", "company"] },
@@ -31,7 +31,7 @@ async function expectModernList(id: number) {
 async function expectLegacyList(id: number) {
   expect(await legacyInitialize(id)).toMatchObject({
     id,
-    result: { protocolVersion: LEGACY_VERSION, serverInfo: { name: "learn-mcp-step-20" } },
+    result: { protocolVersion: LEGACY_VERSION, serverInfo: { name: "learn-mcp-step-21" } },
   });
   expect(await legacyCall(id + 1, "tools/call", listCall)).toMatchObject({ id: id + 1, result: listResult });
 }

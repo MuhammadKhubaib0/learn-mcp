@@ -1,6 +1,5 @@
-// The two pages a person sees while Claude or ChatGPT connects: sign in, then
-// allow the app. Plain HTML with a few lines of script, no React (widgets come
-// in step 09).
+// The pages a person sees outside the chat: sign in, pick a company, allow the
+// app, and accept an invitation. Plain HTML with a few lines of script, no React.
 //
 // Plan (how the OAuth flow passes through them):
 // 1. The client opens Better Auth's /api/auth/oauth2/authorize. With no session,
@@ -23,10 +22,11 @@
 //    sign-in and consent. It sets the session's active company with Better
 //    Auth's own endpoint (which checks membership), then continues the signed
 //    flow. The token minted at the end speaks for that company only.
-// 8. /accept-invitation: the invitee, signed in in this browser, sees which
-//    company invited them and accepts. Better Auth's endpoint refuses unless
-//    their VERIFIED email matches the invitation. Then they reconnect the app
-//    and pick the new company.
+// 8. /accept-invitation: the link's secret comes after "#", which the browser
+//    never sends with the page request. The page posts it in the body when the
+//    signed-in person presses Join (src/company-admin.ts checks it). The page
+//    doesn't show which email was invited. Then they reconnect the app and pick
+//    the new company.
 
 const STYLE = `
   body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem; color: #1a1a1a; }
@@ -78,7 +78,7 @@ export function signInPage(): Response {
   return page(
     "Sign in",
     `<h1>Sign in to Stockroom</h1>
-<p class="muted">An app (such as Claude or ChatGPT) wants to read your company's Stockroom sales data. Sign in first.</p>
+<p class="muted">An app (such as Claude or ChatGPT) wants to work with your company's Stockroom Inventory. Sign in first.</p>
 <form id="form">
   <label id="name-row" hidden>Name <input id="name" autocomplete="name" maxlength="100"></label>
   <label>Email <input id="email" type="email" autocomplete="email" required></label>
@@ -111,7 +111,7 @@ export function consentPage(): Response {
   return page(
     "Allow access",
     `<h1>Allow <span id="client">this app</span>?</h1>
-<p>It will be able to work with <strong>your company's</strong> Stockroom data as you: read customers, products and orders, create orders, and, if you're an admin, change company settings and invite or remove people.</p>
+<p>It will be able to work with <strong>your company's</strong> Stockroom Inventory as you, with the rights of your role. Managers can also invite and remove people and see the audit log.</p>
 <p class="muted">Permissions requested: <span id="scopes"></span></p>
 <p class="muted" id="destination-row" hidden>After you choose, you'll be sent back to <strong id="destination"></strong>. Only allow if that is the app you're connecting.</p>
 <p class="error" id="loopback-warning" hidden>Warning: this sign-in goes to a program on <strong>this computer</strong> (a local address), not to a website. Any app running on this computer could be receiving it. Only allow if you started a local tool yourself, such as the MCP Inspector.</p>
@@ -127,7 +127,7 @@ export function consentPage(): Response {
       document.getElementById("destination").textContent = destination;
       document.getElementById("destination-row").hidden = false;
     }
-    // Step 16 (risk R6): a loopback callback can be any program on this
+    // Risk R6: a loopback callback can be any program on this
     // computer, so it gets its own warning (the spec asks for one).
     const host = new URL(params.get("redirect_uri") || "").hostname;
     if (LOOPBACK_HOSTS.includes(host)) document.getElementById("loopback-warning").hidden = false;
@@ -188,125 +188,60 @@ export function acceptInvitationPage(): Response {
     "Accept invitation",
     `<h1>Join a Stockroom company</h1>
 <div id="signin" hidden>
-  <p class="muted">Sign in with the email address the invitation was sent to.</p>
+  <p class="muted">Sign in with the email address your manager invited, or create an account with it.</p>
   <form id="form">
+    <label id="name-row" hidden>Name <input id="name" autocomplete="name" maxlength="80"></label>
     <label>Email <input id="email" type="email" autocomplete="email" required></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
-    <button type="submit">Sign in</button>
+    <button id="submit" type="submit">Sign in</button>
   </form>
-  <p class="muted">No account yet? Create one in the app's sign-in page with this email first.</p>
+  <p><a href="#" id="toggle">New here? Create an account</a></p>
 </div>
 <div id="invite" hidden>
-  <p><strong id="inviter"></strong> invited you to join <strong id="company"></strong> as <strong id="role"></strong>.</p>
-  <button id="accept">Accept</button>
+  <p>You're signed in as <strong id="me"></strong>. The invitation works only for the email it was made for.</p>
+  <button id="accept">Join the company</button>
 </div>
 <p id="message" class="error" role="alert"></p>`,
     `
-  const show = (text) => { document.getElementById("message").textContent = text; };
-  const id = new URLSearchParams(location.search).get("id") || "";
+  const el = (id) => document.getElementById(id);
+  const show = (text) => { el("message").textContent = text; };
+  // Kept in memory, then taken out of the address bar and the browser's history.
+  const secret = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname);
+  const send = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    .then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
+    .catch(() => ({ ok: false, data: {} }));
   async function load() {
+    if (!secret) { show("This link is incomplete. Copy the whole link, or ask your manager for a new one."); return; }
     const session = await fetch("/api/auth/get-session").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (!session || !session.user) { document.getElementById("signin").hidden = false; return; }
-    document.getElementById("signin").hidden = true;
-    const res = await fetch("/api/auth/organization/get-invitation?id=" + encodeURIComponent(id));
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      // Better Auth's reason: not yours, email not verified, expired or used.
-      show((data.message || "This invitation can't be used.") + " You're signed in as " + session.user.email + ".");
-      return;
-    }
-    document.getElementById("inviter").textContent = data.inviterEmail;
-    document.getElementById("company").textContent = data.organizationName;
-    document.getElementById("role").textContent = data.role;
-    document.getElementById("invite").hidden = false;
+    const signedIn = !!(session && session.user);
+    el("signin").hidden = signedIn;
+    el("invite").hidden = !signedIn;
+    if (signedIn) el("me").textContent = session.user.email;
   }
-  document.getElementById("form").addEventListener("submit", async (e) => {
+  let signUp = false;
+  el("toggle").addEventListener("click", (e) => {
     e.preventDefault();
-    const res = await fetch("/api/auth/sign-in/email", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: document.getElementById("email").value, password: document.getElementById("password").value }),
-    });
-    if (!res.ok) { const d = await res.json().catch(() => ({})); show(d.message || "Sign-in failed."); return; }
+    signUp = !signUp;
+    el("name-row").hidden = !signUp;
+    el("name").required = signUp;
+    el("submit").textContent = signUp ? "Create account" : "Sign in";
+    e.target.textContent = signUp ? "Have an account? Sign in" : "New here? Create an account";
+  });
+  el("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { email: el("email").value, password: el("password").value };
+    const res = signUp ? await send("/api/auth/sign-up/email", { ...body, name: el("name").value }) : await send("/api/auth/sign-in/email", body);
+    if (!res.ok) { show(res.data.message || "Sign-in failed."); return; }
     show(""); load();
   });
-  document.getElementById("accept").addEventListener("click", async () => {
-    const res = await fetch("/api/auth/organization/accept-invitation", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ invitationId: id }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { show(data.message || "Couldn't accept the invitation."); return; }
-    document.getElementById("invite").hidden = true;
-    const done = document.getElementById("message");
-    done.className = "";
-    done.textContent = "You've joined. To use this company in Claude or ChatGPT, disconnect and reconnect the Stockroom app there, and pick this company when asked.";
+  el("accept").addEventListener("click", async () => {
+    const res = await send("/accept-invitation", { secret });
+    if (!res.ok) { show(res.data.message || "Something went wrong. Nothing was changed. Try again."); return; }
+    el("invite").hidden = true;
+    el("message").className = "";
+    show("You've joined " + res.data.company + " as " + res.data.role + ". In Claude or ChatGPT, connect the Stockroom app (disconnect it first if it is already there) and pick this company.");
   });
   load();`,
   );
-}
-
-// ---- Upgrading (step 20) -----------------------------------------------------------
-
-export type UpgradeView =
-  | { kind: "offer"; name: string; cents: number; calls: number; current: string }
-  | { kind: "sign-in"; message: string }
-  | { kind: "refused"; message: string };
-
-/** /upgrade. Every value on it is ours (the plans table or a fixed sentence), never typed by a user. */
-export function upgradePage(view: UpgradeView, status: number): Response {
-  if (view.kind === "refused") return page("Upgrade", `<h1>Upgrade your plan</h1><p class="error" role="alert">${view.message}</p>`, "", status);
-  if (view.kind === "sign-in") {
-    return page(
-      "Upgrade",
-      `<h1>Upgrade your plan</h1>
-<p class="muted">${view.message}</p>
-<form id="form">
-  <label>Email <input id="email" type="email" autocomplete="email" required></label>
-  <label>Password <input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
-  <button type="submit">Sign in</button>
-</form>
-<p id="message" class="error" role="alert"></p>`,
-      `
-  document.getElementById("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const res = await fetch("/api/auth/sign-in/email", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: document.getElementById("email").value, password: document.getElementById("password").value }),
-    });
-    if (res.ok) { location.reload(); return; }
-    const data = await res.json().catch(() => ({}));
-    document.getElementById("message").textContent = data.message || "Sign-in failed.";
-  });`,
-      status,
-    );
-  }
-  return page(
-    "Upgrade",
-    `<h1>Upgrade to ${view.name}</h1>
-<p><strong>$${view.cents / 100}</strong> a month for your whole company, with ${view.calls.toLocaleString("en-US")} tool calls a month.</p>
-<p class="muted">Your company is on the ${view.current} plan now. You pay on Stripe's page. This is a test: use Stripe's test card, never a real one.</p>
-<button id="pay">Continue to payment</button>
-<p id="message" class="error" role="alert"></p>`,
-    `
-  const button = document.getElementById("pay");
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    const res = await fetch("/upgrade", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ link: new URLSearchParams(location.search).get("link") }),
-    }).catch(() => null);
-    const data = res ? await res.json().catch(() => ({})) : {};
-    if (res && res.ok && data.url) { location.href = data.url; return; }
-    document.getElementById("message").textContent = data.message || "Something went wrong. Nothing was charged. Try again.";
-    button.disabled = false;
-  });`,
-    status,
-  );
-}
-
-/** Where Stripe sends the person afterwards. Neither page changes anything: only the webhook does. */
-export function billingResultPage(paid: boolean): Response {
-  return paid
-    ? page("Payment sent", "<h1>Thank you</h1><p>Your plan changes when Stripe confirms the payment, usually within a minute. You can close this tab and go back to the chat.</p>", "")
-    : page("Payment cancelled", "<h1>Nothing was charged</h1><p>Your plan hasn't changed. You can close this tab and go back to the chat.</p>", "");
 }

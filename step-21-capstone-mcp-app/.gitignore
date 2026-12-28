@@ -2,10 +2,8 @@
 # test, typecheck and deploy, so they are never committed.
 widgets/dist/
 src/widgets.generated.ts
-src/skills.generated.ts
 
-# wrangler files
-.wrangler
+# Local settings, secrets and build output
 .dev.vars*
 !.dev.vars.example
 .env*

@@ -12,10 +12,6 @@ import { defineConfig } from "vitest/config";
 // a test database). On a machine without it, a placeholder that is never dialled
 // lets the tests start; the live tests see no real string and skip.
 const HYPERDRIVE_LOCAL = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
-// The enterprise tier's database (the learn-mcp-enterprise project's dev
-// branch), for the router and cross-tenant tests. Same rule: a placeholder
-// when it isn't set up, and the tests that need it skip.
-const HYPERDRIVE_ENTERPRISE_LOCAL = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE";
 const devVars = (() => {
   try {
     return parseEnv(readFileSync(".dev.vars", "utf8"));
@@ -24,19 +20,12 @@ const devVars = (() => {
   }
 })();
 process.env[HYPERDRIVE_LOCAL] ||= devVars[HYPERDRIVE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
-process.env[HYPERDRIVE_ENTERPRISE_LOCAL] ||= devVars[HYPERDRIVE_ENTERPRISE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
 
-// The local-only database strings the live tests read from env. Wrangler's
-// test pool loaded all of .dev.vars into env; with cf (config: true) only the
-// keys cloudflare.config.ts declares are there, so pass just these four (and
+// The database strings the live tests read from env. With cf (config: true) only
+// the keys cloudflare.config.ts declares are there, so pass just these two (and
 // never the real BETTER_AUTH_SECRET). Missing ones stay missing, so the live
-// tests skip on a machine (or CI) without .dev.vars, as before.
-const LOCAL_DB_KEYS = [
-  "MIGRATION_DATABASE_URL",
-  "ENTERPRISE_MIGRATION_DATABASE_URL",
-  HYPERDRIVE_LOCAL,
-  HYPERDRIVE_ENTERPRISE_LOCAL,
-] as const;
+// tests skip on a machine (or CI) without .dev.vars.
+const LOCAL_DB_KEYS = ["MIGRATION_DATABASE_URL", HYPERDRIVE_LOCAL] as const;
 const localDbBindings = Object.fromEntries(
   LOCAL_DB_KEYS.filter((k) => /^postgres(ql)?:\/\//.test(devVars[k] ?? "")).map((k) => [k, devVars[k]!]),
 );
@@ -51,9 +40,7 @@ export default defineConfig({
     cloudflareTest({
       // Reuse the Worker's own cloudflare.config.ts: same entry point and settings.
       config: true,
-      // No remote bindings in tests. The AI binding would otherwise reach
-      // Cloudflare (it has no local version), needing a login and the network
-      // and spending the free allowance. Tests embed with EMBEDDINGS="test".
+      // Tests never reach Cloudflare.
       remoteBindings: false,
       // The workerd binary bundled with this plugin version supports dates only up
       // to 2026-11-24, a few days before cloudflare.config.ts's date. Tests run on that
@@ -67,17 +54,9 @@ export default defineConfig({
           ...localDbBindings,
           TEST_MIGRATIONS: migrations,
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-real-0123456789",
-          // Step 16: a test-only key for sealing confirmations (src/confirm.ts).
+          // A test-only key for sealing confirmations (src/confirm.ts).
           REQUEST_STATE_SECRET: "test-only-request-state-key-not-used-anywhere-real-0123",
-          // Step 20: made-up Stripe values. No test reaches Stripe.
-          STRIPE_SECRET_KEY: "sk_test_not-a-real-key",
-          STRIPE_WEBHOOK_SECRET: "whsec_test-only-not-a-real-secret",
           BETTER_AUTH_URL: "http://localhost:8787",
-          // The deterministic, offline test embedder (src/embed-core.ts).
-          EMBEDDINGS: "test",
-          // Step 16: tests run the scope gate in ENFORCE mode (the stricter one),
-          // so every live test proves it works with properly scoped tokens. The
-          // deployed Worker starts in "report" mode (cloudflare.config.ts).
           SCOPE_ENFORCEMENT: "enforce",
         },
       },

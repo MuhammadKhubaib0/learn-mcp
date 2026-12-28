@@ -23,7 +23,7 @@
 // 4. The hook names its return type: it uses `auth` inside `auth`'s own
 //    definition, and TypeScript needs the type written out to break that loop.
 // 5. The secret and the public URL come from env, never from code: the secret
-//    from .dev.vars locally and `wrangler secret put` when deployed.
+//    from .dev.vars locally and a Worker secret when deployed.
 // 6. Fail closed on a bad secret. Better Auth falls back to a built-in default
 //    secret (public in its source code) and refuses it only when it thinks it
 //    runs in "production", which it can't tell on Workers. A Worker deployed
@@ -36,15 +36,15 @@ import { betterAuth } from "better-auth";
 import { type CompanyChecks, schemaOptions } from "./auth-options";
 import { MAX_NAME, requireGoodName } from "./names";
 
-// The public origin of this Worker, e.g. https://learn-mcp-step-20.<subdomain>.workers.dev
-// (wrangler.jsonc "vars"), or http://localhost:8787 locally (.dev.vars).
+// The public origin of this Worker, e.g. https://learn-mcp-step-21.<subdomain>.workers.dev
+// (cloudflare.config.ts), or http://localhost:8787 locally (.dev.vars).
 const baseURL = env.BETTER_AUTH_URL;
 
 // At least 32 characters, and not the placeholder from .dev.vars.example.
 export function requireStrongSecret(secret: string | undefined): string {
   if (!secret || secret.length < 32 || secret.startsWith("replace-me")) {
     throw new Error(
-      "BETTER_AUTH_SECRET is missing, too short or still the example value. Set a random value of at least 32 characters: .dev.vars locally, wrangler secret put BETTER_AUTH_SECRET when deployed.",
+      "BETTER_AUTH_SECRET is missing, too short or still the example value. Set a random value of at least 32 characters: .dev.vars locally, a Worker secret when deployed.",
     );
   }
   return secret;
@@ -71,7 +71,7 @@ async function companyForUser(userId: string): Promise<string> {
   // as a system action, and creatorRole ("admin") makes the user its admin.
   const company = await auth.api.createOrganization({
     body: {
-      // At most MAX_NAME characters in all (step 16): the name is cut to fit.
+      // At most MAX_NAME characters in all: the name is cut to fit.
       name: `${(user?.name || "My").slice(0, MAX_NAME - 10)}'s company`,
       // Slugs must be unique; the user ID already is.
       slug: `personal-${userId.toLowerCase()}`,
@@ -121,9 +121,25 @@ export const auth = betterAuth({
   // Turn off the jwt() plugin's /api/auth/token endpoint, which hands a signed
   // JWT to any signed-in browser session. MCP clients get their tokens from
   // /oauth2/token instead, so this one is only extra attack surface.
-  disabledPaths: ["/token"],
+  // And the organization plugin's own ways to invite, join, remove or change
+  // people. They need no secret, no confirmation and leave no audit row, so they
+  // would be a way around src/company-admin.ts. get-full-organization would show
+  // every member the open invitations.
+  disabledPaths: [
+    "/token",
+    "/organization/invite-member",
+    "/organization/accept-invitation",
+    "/organization/reject-invitation",
+    "/organization/cancel-invitation",
+    "/organization/get-invitation",
+    "/organization/list-invitations",
+    "/organization/list-user-invitations",
+    "/organization/remove-member",
+    "/organization/update-member-role",
+    "/organization/get-full-organization",
+  ],
   databaseHooks: {
-    // Step 16 (src/names.ts): a display name is short, one line and plain,
+    // src/names.ts: a display name is short, one line and plain,
     // at sign-up and whenever it changes.
     user: {
       create: { before: async (user) => { requireGoodName(user.name, "Name"); } },

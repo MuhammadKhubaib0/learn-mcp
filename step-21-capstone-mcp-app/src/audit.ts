@@ -1,41 +1,39 @@
-// The audit log of tool calls (step 16, risk R13 in SECURITY.md; migration 0019).
+// The audit log of tool calls (migration 0001).
 //
 // Plan (why it looks like this):
-// 1. One row per tool call, task method and events method: company, user,
-//    client, request, the action, the outcome, an optional non-personal subject
-//    ID, and how long it took. NEVER arguments, results, names, emails or
-//    secrets: there is no field to put them in.
-// 2. Written AFTER the response, with waitUntil, so no call gets slower. No
-//    queue: Queues' free plan allows 10,000 operations a day and a message costs
-//    3, so a row per call would use it up. The cost of this choice: if Neon is
-//    unreachable at that moment the row is lost (the tool_call log line is still
-//    written). A failed write is logged, never retried.
-// 3. Written as stockroom_auditor (SET LOCAL ROLE, like the publisher in 0018),
-//    which may only insert rows and delete rows older than 90 days. Row-level
-//    security keeps each row to the caller's own company.
-// 4. Retention: 90 days. purgeOldAudit runs from the per-company CompanyEvents
-//    alarm, at most once a day per company, only when that company is active.
-//    A restrictive policy makes deleting a recent row impossible, even by a bug.
+// 1. One row per tool call, and per accepted invitation: company, user, client,
+//    request, the action, the outcome, an optional non-personal subject ID, and
+//    how long it took. NEVER arguments, results, names, emails or secrets: there
+//    is no field to put them in.
+// 2. Written AFTER the response, with waitUntil, so no call gets slower. The cost
+//    of this choice: if Neon is unreachable at that moment the row is lost (the
+//    tool_call log line is still written). A failed write is logged, never retried.
+// 3. Written as stockroom_auditor (SET LOCAL ROLE), which may only insert rows and
+//    delete rows older than 90 days. Row-level security keeps each row to the
+//    caller's own company.
+// 4. Retention: 90 days. Each write also deletes that company's rows past it, so
+//    no timer is needed; a company that stops calling keeps its last rows until
+//    its next call. A restrictive policy makes deleting a recent row impossible,
+//    even by a bug.
 
 import { waitUntil } from "cloudflare:workers";
 import type { Query } from "./db";
 import { inTenantTransaction } from "./db";
-import { databaseUrlFor, routeFor } from "./router";
 
 export const AUDITOR_ROLE = "stockroom_auditor";
 export const AUDIT_RETENTION_DAYS = 90;
 
-export type AuditOutcome = "ok" | "refused" | "limited" | "error" | "threw" | "not_found" | "input_required";
+export type AuditOutcome = "ok" | "refused" | "limited" | "error" | "threw" | "input_required" | "invalid_input";
 
 export type AuditEntry = {
   orgId: string;
   userId: string;
   clientId?: string;
   requestId?: string;
-  /** The tool or method name, e.g. remove_member or tasks/update. */
+  /** The tool name, or accept_invitation. */
   action: string;
   outcome: AuditOutcome;
-  /** A non-personal ID of what was acted on (an order, import, report or document ID, or a user ID). */
+  /** A non-personal ID of what was acted on (such as an invitation ID and its role). */
   subject?: string;
   ms?: number;
 };
@@ -43,24 +41,34 @@ export type AuditEntry = {
 const SUBJECT = /^[A-Za-z0-9_.:-]{1,128}$/;
 const ACTION = /^[a-z_/]{1,64}$/;
 
-/** One transaction in the company's own database, as the auditor role. */
-async function asAuditor<T>(orgId: string, work: (q: Query) => Promise<T>): Promise<T> {
-  const route = await routeFor(orgId);
-  return inTenantTransaction(databaseUrlFor(route), orgId, "write", async (q) => {
+/** Lets a tool result say what it acted on. A Symbol key never reaches the model. */
+const AUDIT_SUBJECT: unique symbol = Symbol("stockroom.auditSubject");
+export function withAuditSubject<R extends object>(result: R, subject: string): R {
+  return Object.assign(result, { [AUDIT_SUBJECT]: subject });
+}
+export function auditSubjectOf(result: unknown): string | undefined {
+  return (result as { [AUDIT_SUBJECT]?: string } | null)?.[AUDIT_SUBJECT];
+}
+
+/** One transaction for the company, as the auditor role. */
+function asAuditor<T>(orgId: string, work: (q: Query) => Promise<T>): Promise<T> {
+  return inTenantTransaction(orgId, "write", async (q) => {
     await q(`set local role ${AUDITOR_ROLE}`);
     return work(q);
   });
 }
 
-/** Writes one row now. Exported for tests; tools use recordAudit. */
+/** Writes one row now, and clears the company's rows past 90 days. Exported for tests; tools use recordAudit. */
 export async function writeAudit(entry: AuditEntry): Promise<void> {
   if (!ACTION.test(entry.action)) return; // never store something that isn't a plain name
   const subject = entry.subject && SUBJECT.test(entry.subject) ? entry.subject : null;
-  await asAuditor(entry.orgId, (q) =>
-    q(`insert into audit_log (org_id, user_id, client_id, request_id, action, outcome, subject, ms)
+  await asAuditor(entry.orgId, async (q) => {
+    await q(`insert into audit_log (org_id, user_id, client_id, request_id, action, outcome, subject, ms)
        values ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [entry.orgId, entry.userId, entry.clientId?.slice(0, 128) ?? null, entry.requestId?.slice(0, 64) ?? null,
-      entry.action, entry.outcome, subject, entry.ms === undefined ? null : Math.max(0, Math.round(entry.ms))]));
+      entry.action, entry.outcome, subject, entry.ms === undefined ? null : Math.max(0, Math.round(entry.ms))]);
+    await q("delete from audit_log where org_id = $1 and at < now() - make_interval(days => $2)", [entry.orgId, AUDIT_RETENTION_DAYS]);
+  });
 }
 
 /** After the response: one audit row. A failure is logged with IDs only. */
@@ -76,14 +84,6 @@ export function recordAudit(entry: AuditEntry): void {
   } catch {
     // Outside a request (a unit test with no request context): the promise still runs.
   }
-}
-
-/** Deletes this company's rows older than the retention period. Returns how many. */
-export async function purgeOldAudit(orgId: string): Promise<number> {
-  const rows = await asAuditor(orgId, (q) =>
-    q<{ n: number }>(`with gone as (delete from audit_log where org_id = $1 and at < now() - make_interval(days => $2) returning 1)
-                      select count(*)::int as n from gone`, [orgId, AUDIT_RETENTION_DAYS]));
-  return rows[0]?.n ?? 0;
 }
 
 export type AuditRow = { at: string; user_id: string; client_id: string | null; action: string; outcome: string; subject: string | null; ms: number | null };

@@ -7,11 +7,9 @@
 //
 // One difference from a real host, on purpose: the iframe also gets
 // allow-same-origin, so this page can LOOK INSIDE it and flag a widget that
-// rendered the hostile customer name as HTML. Real hosts don't allow that.
+// rendered the hostile name as HTML. Real hosts don't allow that.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { FIXTURES as ORDER_FIXTURES, FIXTURES_MORE, HOSTILE_NAME, previewCreateOrder, previewListOrders } from "./fixtures";
-
-const FIXTURES = { ...ORDER_FIXTURES, ...FIXTURES_MORE } as typeof FIXTURES_MORE;
+import { FIXTURES, HOSTILE_NAME } from "./fixtures";
 
 // Every built widget, as raw text, loaded only when chosen.
 const BUILT = import.meta.glob<string>("../dist/*/index.html", { query: "?raw", import: "default" });
@@ -25,7 +23,7 @@ frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
 
 for (const [id, f] of Object.entries(FIXTURES)) fixtureSelect.add(new Option(f.label, id));
 const params = new URLSearchParams(location.search);
-fixtureSelect.value = params.get("fixture") ?? "orders-page-1";
+fixtureSelect.value = params.get("fixture") ?? Object.keys(FIXTURES)[0] ?? "";
 themeSelect.value = params.get("theme") === "dark" ? "dark" : "light";
 
 function note(line: string) {
@@ -36,7 +34,8 @@ function note(line: string) {
 let bridge: AppBridge | null = null;
 
 async function load() {
-  const fixture = FIXTURES[fixtureSelect.value]!;
+  const fixture = FIXTURES[fixtureSelect.value];
+  if (!fixture) return note("No screens yet.");
   const theme = themeSelect.value as "light" | "dark";
   document.body.classList.toggle("dark", theme === "dark");
   log.textContent = "";
@@ -46,15 +45,11 @@ async function load() {
   // The host listens BEFORE the widget loads, as real hosts do: the widget says
   // hello (ui/initialize) as soon as its script runs. The theme goes in the
   // options, because sending it before the widget has connected would fail.
-  bridge = new AppBridge(null, { name: "Stockroom preview", version: "0.10.0" }, { serverTools: {} }, { hostContext: { theme, displayMode: "inline" } });
-  // A fresh pretend create_order per load, so its idempotency memory starts empty.
-  const createOrder = fixture.createMode ? previewCreateOrder(fixture.createMode) : null;
+  bridge = new AppBridge(null, { name: "Stockroom preview", version: "0.16.0" }, { serverTools: {} }, { hostContext: { theme, displayMode: "inline" } });
   // The widget calling a tool back (Next page...). A real host forwards this to
-  // the server with the user's token; here a pretend server answers.
+  // the server with the user's token; here it is only noted.
   bridge.oncalltool = async (call) => {
     note(`tools/call ${call.name} ${JSON.stringify(call.arguments ?? {})}`);
-    if (call.name === "list_orders") return previewListOrders(call.arguments ?? {});
-    if (call.name === "create_order" && createOrder) return createOrder(call.arguments ?? {});
     return { isError: true, content: [{ type: "text", text: `The preview has no ${call.name}.` }] };
   };
   // The widget telling the model something quietly (no new chat turn).

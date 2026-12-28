@@ -1,4 +1,4 @@
-// The widget library's shared parts (step 19). Every screen is built from these,
+// The widget library's shared parts. Every screen is built from these,
 // so a KPI, a table or a bar looks and behaves the same wherever it appears:
 //
 //   Screen    waits for the tool's result, and shows loading and errors
@@ -18,12 +18,28 @@
 import { StrictMode, useState, type Key, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { rupees } from "./orders";
-import type { Kpi } from "./kpi";
-import type { Bar } from "./sales";
 import { useToolResult } from "./useToolResult";
 import "./base.css";
 import "./library.css";
+
+/** "Rs 12,345.50": the same format as the tools' text answers. */
+export function rupees(value: number): string {
+  return `Rs ${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+export interface Kpi {
+  label: string;
+  value: string; // already formatted; may hold UNTRUSTED text: render as text only
+}
+
+export interface Bar {
+  key: string;
+  label: string; // UNTRUSTED (product and supplier names): render as text only
+  sub: string; // an ID or a category: untrusted too
+  detail: string; // the extra numbers for the line below
+  rupees: number;
+  rest: boolean; // "everything else", drawn grey so it isn't read as one group
+}
 
 /** Draws one screen into the page. */
 export function mount(screen: ReactNode): void {

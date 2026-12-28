@@ -1,4 +1,4 @@
-// Smoke test for a DEPLOYED environment (step 18, prompt 4). Runs on your
+// Smoke test for a DEPLOYED environment (README prompt 7). Runs on your
 // computer or in CI, after a deploy, with Node:
 //   npm run smoke
 //   node scripts/smoke.ts --base https://<worker>.<subdomain>.workers.dev

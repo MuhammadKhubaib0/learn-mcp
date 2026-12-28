@@ -14,10 +14,10 @@
 //    vite-plugin-singlefile: scripts and CSS are inlined into one HTML file,
 //    because the widget's sandbox blocks loading anything from elsewhere.
 // 3. A check of each built file (nothing loaded from another origin, size under
-//    budget), then the generated module. Each page is stored gzipped (step 20):
-//    seven pages of about 450 KB made the server's source over 3 MB, and Vitest's
-//    Worker stopped after the first test file. src/widgets.ts unzips a page when
-//    a host asks for it.
+//    budget), then the generated module. Each page is stored gzipped, because
+//    several pages of about 450 KB make the Worker too big to test.
+//    src/widgets.ts unzips a page when a host asks for it.
+// With no widget folder yet (until README prompt 5), the module is an empty list.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -29,7 +29,7 @@ const ROOT = "widgets";
 const OUT = join(ROOT, "dist");
 const GENERATED = join("src", "widgets.generated.ts");
 // The HTML is fetched once and cached by the host; it isn't part of any tool
-// result. Measured: the hello screen is about 450 KB minified, almost all of it
+// result. Measured: a small screen is about 450 KB minified, almost all of it
 // React plus the standard ext-apps runtime, which brings the MCP client and Zod.
 // A widget that grows past this budget has picked up something heavy of its own.
 const MAX_WIDGET_BYTES = 512_000;

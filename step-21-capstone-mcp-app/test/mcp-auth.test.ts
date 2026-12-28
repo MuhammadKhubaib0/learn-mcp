@@ -61,18 +61,18 @@ describe("/mcp without a valid token", () => {
 });
 
 describe("identity inside tool handlers", () => {
-  it("whoami shows the user, the company from the token and the role from the membership table", async () => {
+  it("get_started shows the user, the company from the token and the role from the membership table", async () => {
     const me = await signUpAndConnect("Ayesha");
-    const result = await asUser(me.accessToken, () => callTool("whoami"));
-    expect(result.structuredContent).toEqual({
+    const result = await asUser(me.accessToken, () => callTool("get_started"));
+    expect(result.structuredContent).toMatchObject({
       userId: me.userId, name: "Ayesha", email: me.email,
-      orgId: me.orgId, company: "Ayesha's company", role: "admin", tier: "shared",
+      orgId: me.orgId, company: "Ayesha's company", role: "manager",
     });
   });
 
-  it("whoami takes no input, so a company or user can't be passed in", async () => {
+  it("get_started takes no input, so a company or user can't be passed in", async () => {
     const me = await signUpAndConnect();
-    const result = await asUser(me.accessToken, () => callTool("whoami", { orgId: "someone-elses-company" }));
+    const result = await asUser(me.accessToken, () => callTool("get_started", { orgId: "someone-elses-company" }));
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain("Unknown field(s): orgId");
   });
@@ -80,8 +80,8 @@ describe("identity inside tool handlers", () => {
   it("sees a demotion on the very next call, with the same token", async () => {
     const me = await signUpAndConnect("Bilal");
     await setRole(me.userId, me.orgId, "member");
-    const result = await asUser(me.accessToken, () => callTool("whoami"));
-    expect(result.structuredContent).toMatchObject({ role: "member" });
+    const result = await asUser(me.accessToken, () => callTool("get_started"));
+    expect(result.structuredContent).toMatchObject({ role: "staff" });
   });
 
   it("refuses with 403 once the user is removed from the company, even with a valid token", async () => {

@@ -55,7 +55,7 @@ export function isTrustedRedirectUri(uri: string): boolean {
 }
 
 // mcpResource: the public URL of /mcp, e.g.
-// https://learn-mcp-step-20.<subdomain>.workers.dev/mcp. Tokens are minted FOR
+// https://learn-mcp-step-21.<subdomain>.workers.dev/mcp. Tokens are minted FOR
 // this URL (their audience), so a token meant for another server fails here.
 // The company picker needs the database (who belongs where), which this file
 // may not touch (see the plan above), so src/auth.ts passes these two checks
@@ -70,7 +70,7 @@ export interface CompanyChecks {
 export function schemaOptions(mcpResource: string, companies?: CompanyChecks) {
   return {
     // Sign-in with email and password: no third-party account or email service
-    // needed, the simplest thing that works for testing. SSO can come later.
+    // needed, the simplest thing that works. No customer asked for SSO (NOTES.md).
     emailAndPassword: { enabled: true },
     plugins: [
       // Signs access tokens as JWTs, so /mcp can check them with a public key
@@ -78,15 +78,14 @@ export function schemaOptions(mcpResource: string, companies?: CompanyChecks) {
       jwt(),
       // Companies (tenants), members and roles. Whoever creates a company is its
       // "admin" (Better Auth's default would be "owner"), so we only ever use
-      // two roles: admin and member.
-      // requireEmailVerificationOnInvitation: an invitation can be seen and
-      // accepted only by a signed-in user whose email is VERIFIED and matches
-      // it exactly. This server sends no email, so nobody is verified by
-      // default: see TENANCY.md ("Invitations: the limit").
+      // two roles: admin (a manager) and member (staff).
+      // Invitations are ours (src/company-admin.ts), so src/auth.ts turns the
+      // plugin's own endpoints for them off. secretHash is the one column we add:
+      // the SHA-256 of an invitation link's secret (migrations/0002).
       organization({
         creatorRole: "admin",
-        requireEmailVerificationOnInvitation: true,
-        // Step 16 (src/names.ts): a company name is short, one line and plain.
+        schema: { invitation: { additionalFields: { secretHash: { type: "string", required: false, unique: true, input: false, returned: false } } } },
+        // src/names.ts: a company name is short, one line and plain.
         organizationHooks: {
           beforeCreateOrganization: async ({ organization }) => { requireGoodName(organization.name, "Company name"); },
           beforeUpdateOrganization: async ({ organization }) => {
@@ -104,14 +103,14 @@ export function schemaOptions(mcpResource: string, companies?: CompanyChecks) {
         // client_credentials: a self-registered app must never get a token
         // without a person behind it.
         grantTypes: ["authorization_code", "refresh_token"],
-        // Step 16: the identity scopes plus this server's three (src/scopes.ts).
+        // The identity scopes plus this server's three (src/scopes.ts).
         // Advertised in the authorization-server metadata, so clients can ask for
         // them; the MCP plugin copies the non-identity ones into the
         // protected-resource metadata's scopes_supported.
         scopes: ["openid", "profile", "email", "offline_access", "stockroom:read", "stockroom:write", "stockroom:admin"],
         // Dynamic Client Registration: the fallback the 2026-07-28 spec still
         // allows. CIMD needs a safe fetch transport that Better Auth doesn't ship
-        // for Workers yet (see step 04's NOTES.md), so DCR is how clients register here.
+        // for Workers yet (see step 4's NOTES.md), so DCR is how clients register here.
         // "Unauthenticated" means an app can register without a pre-shared key,
         // which is how Claude and ChatGPT register; a registration alone grants
         // nothing until a person signs in and allows it.

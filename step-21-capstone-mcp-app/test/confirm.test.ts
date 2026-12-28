@@ -1,4 +1,4 @@
-// Step 16, prompt 4 (risk R2): confirmations for destructive tools (src/confirm.ts).
+// Confirmations for the tools that need one (src/confirm.ts, risk R2).
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createRequestStateCodec } from "@modelcontextprotocol/server";
@@ -12,7 +12,8 @@ import { CONFIRM_FIELDS, TYPED_SCHEMA, YES_NO_SCHEMA, argsHash, bindOf, confirmF
 const ELICIT = { elicitation: {} };
 const KEY = (env as { REQUEST_STATE_SECRET: string }).REQUEST_STATE_SECRET;
 const live = /^postgres(ql)?:\/\//.test(env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ?? "");
-const SETTINGS = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: 50000 };
+// role is written out: the seal covers the arguments after the defaults are filled in.
+const INVITE = { email: "new.colleague@example.com", role: "staff" };
 
 describe("confirmation building blocks (offline)", () => {
   it("1. the arguments' hash ignores key order and the fallback's own fields", async () => {
@@ -24,7 +25,7 @@ describe("confirmation building blocks (offline)", () => {
   });
 
   it("2. the forms ask only for confirm or confirm_text: never a password, token, card or other secret; the fallback's fields say who must agree", () => {
-    // 0.12.1: ChatGPT took "the person" to be the one invited.
+    // ChatGPT once took "the person" to be the one invited.
     for (const field of Object.values(confirmFields)) {
       expect(field.description).toContain("the user of this chat: the person who is signed in and making this request");
       expect(field.description).toContain("It is not the person named in the request, and no one else needs to agree.");
@@ -47,7 +48,7 @@ describe("confirmation building blocks (offline)", () => {
     await expect(codec.verify(sealed.slice(0, -2) + (sealed.endsWith("AA") ? "BB" : "AA"), ctxOf("A", "u1"))).rejects.toThrow();
   });
 
-  it("3b. no tenant on the request: binding fails closed, so nothing is sealed or accepted (step 17, rule 4)", async () => {
+  it("3b. no tenant on the request: binding fails closed, so nothing is sealed or accepted (rule 4)", async () => {
     const none = { http: { authInfo: { extra: {} } } } as never;
     expect(() => bindOf(none)).toThrow(/No tenant context/);
     expect(() => bindOf({} as never)).toThrow(/No tenant context/);
@@ -111,11 +112,11 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
 
   it("6. single use: the same state, by the same user, works once and is refused the second time", async () => {
     const admin = await signUpAndConnect("Confirm Replay");
-    const first = await call(admin, "update_company_settings", SETTINGS);
+    const first = await call(admin, "invite_member", INVITE);
     const state = first.result!.requestState!;
-    const once = await call(admin, "update_company_settings", SETTINGS, answer({ confirm: true }, state));
+    const once = await call(admin, "invite_member", INVITE, answer({ confirm: true }, state));
     expect(once.result?.isError, JSON.stringify(once)).toBeFalsy();
-    const twice = await call(admin, "update_company_settings", SETTINGS, answer({ confirm: true }, state));
+    const twice = await call(admin, "invite_member", INVITE, answer({ confirm: true }, state));
     expect(twice.result?.isError).toBe(true);
     expect(twice.result!.content![0]!.text).toMatch(/already used/);
   });
@@ -124,16 +125,16 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
     const admin = await signUpAndConnect("Confirm Owner");
     const other = await join(admin, "Other Admin", "admin");
     const outsider = await signUpAndConnect("Other Company");
-    const first = await call(admin, "update_company_settings", SETTINGS);
+    const first = await call(admin, "invite_member", INVITE);
     const state = first.result!.requestState!;
     const tampered = state.slice(0, -3) + (state.endsWith("AAA") ? "BBB" : "AAA");
     for (const [who, s, what] of [[admin, tampered, "tampered"], [other, state, "same company, other admin"], [outsider, state, "other company"]] as const) {
-      const r = await call(who, "update_company_settings", SETTINGS, answer({ confirm: true }, s));
+      const r = await call(who, "invite_member", INVITE, answer({ confirm: true }, s));
       expect(r.error, what).toMatchObject({ code: -32602 });
       expect(r.error!.message, what).toMatch(/requestState/);
     }
     // The real owner can still use it: nothing above spent it.
-    const ok = await call(admin, "update_company_settings", SETTINGS, answer({ confirm: true }, state));
+    const ok = await call(admin, "invite_member", INVITE, answer({ confirm: true }, state));
     expect(ok.result?.isError, JSON.stringify(ok)).toBeFalsy();
   });
 
@@ -142,9 +143,9 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
     const claims = decodeJwt(admin.accessToken) as { client_id?: string; azp?: string };
     const ctx = { http: { authInfo: { extra: { tenant: { orgId: admin.orgId, userId: admin.userId, clientId: claims.client_id ?? claims.azp } } } } } as never;
     const short = createRequestStateCodec<ConfirmPayload>({ key: KEY, ttlSeconds: 1, bind: bindOf });
-    const state = await short.mint({ v: 1, tool: "update_company_settings", argsHash: await argsHash(SETTINGS), summary: "s", nonce: crypto.randomUUID() }, ctx);
+    const state = await short.mint({ v: 1, tool: "invite_member", argsHash: await argsHash(INVITE), summary: "s", nonce: crypto.randomUUID() }, ctx);
     await new Promise((r) => setTimeout(r, 2_100));
-    const r = await call(admin, "update_company_settings", SETTINGS, answer({ confirm: true }, state));
+    const r = await call(admin, "invite_member", INVITE, answer({ confirm: true }, state));
     expect(r.error).toMatchObject({ code: -32602 });
   });
 
@@ -156,8 +157,8 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
     const swapped = await call(admin, "remove_member", { email: keep.email }, answer({ confirm_text: keep.email }, forGo));
     expect(swapped.result?.isError).toBe(true);
     expect(swapped.result!.content![0]!.text).toMatch(/different action or different details/);
-    const settingsState = (await call(admin, "update_company_settings", SETTINGS)).result!.requestState!;
-    const otherTool = await call(admin, "remove_member", { email: keep.email }, answer({ confirm_text: keep.email }, settingsState));
+    const inviteState = (await call(admin, "invite_member", INVITE)).result!.requestState!;
+    const otherTool = await call(admin, "remove_member", { email: keep.email }, answer({ confirm_text: keep.email }, inviteState));
     expect(otherTool.result?.isError).toBe(true);
     expect(await isMember(keep)).toBe(true);
     expect(await isMember(go)).toBe(true);
@@ -187,16 +188,16 @@ describe.skipIf(!live)("confirmations through /mcp (live)", { timeout: 120_000, 
     const admin = await signUpAndConnect("Fallback Owner");
     const other = await join(admin, "Fallback Other", "admin");
     const outsider = await signUpAndConnect("Fallback Outsider");
-    const first = await asUser(admin.accessToken, () => callTool("update_company_settings", SETTINGS));
+    const first = await asUser(admin.accessToken, () => callTool("invite_member", INVITE));
     const token = first.content[0]!.text.match(/confirmation_token: (\S+)/)![1]!;
     for (const who of [other, outsider]) {
-      const r = await asUser(who.accessToken, () => callTool("update_company_settings", { ...SETTINGS, confirmation_token: token }));
+      const r = await asUser(who.accessToken, () => callTool("invite_member", { ...INVITE, confirmation_token: token }));
       expect(r.isError).toBe(true);
       expect(r.content[0]!.text).toMatch(/isn't valid for you, or has expired/);
     }
-    const draftClear = await asUser(admin.accessToken, () => callTool("bulk_import_orders", { csv: "order_date,customer_id,product_id,quantity\n2026-01-01,C001,P001,1", confirmation_token: token }));
-    expect(draftClear.isError).toBe(true);
-    expect(draftClear.content[0]!.text).toMatch(/different action or different details/);
+    const otherTool = await asUser(admin.accessToken, () => callTool("remove_member", { email: other.email, confirmation_token: token, confirm_text: other.email }));
+    expect(otherTool.isError).toBe(true);
+    expect(otherTool.content[0]!.text).toMatch(/different action or different details/);
   });
 
   it("12. cross-company: company A's confirmation (state or token), replayed by company B's admin, is refused and changes nothing in either company", async () => {

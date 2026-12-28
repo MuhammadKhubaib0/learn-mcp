@@ -1,9 +1,9 @@
 // Applies the numbered SQL files in db/migrations/ to a Neon branch, in order,
 // each exactly once, and records which ones ran. Runs on YOUR computer with
 // Node (not in the Worker):
-//   npm run db:migrate             -> your dev branch    (reads .dev.vars)
-//   npm run db:migrate:step-20     -> the graded branch  (reads .dev.vars.step-20)
-//   npm run db:status (or db:status:step-20) -> list only, change nothing
+//   npm run db:migrate             -> the dev branch         (reads .dev.vars)
+//   npm run db:migrate:production  -> the production branch  (reads .dev.vars.production)
+//   npm run db:status (or db:status:production) -> list only, change nothing
 //
 // Plan (why it looks like this):
 // 1. Numbered files (0001_name.sql): the order is the filename order, and the
@@ -22,14 +22,14 @@
 //    recommends a direct connection for schema migrations.
 // 6. Never prints the connection string. It shows only the endpoint and
 //    database name, so you can check WHICH branch you are about to change.
-// 7. No company is set here, on purpose. Since migration 0008 every company
+// 7. No company is set here, on purpose. Every company
 //    table has FORCED row-level security, and a migration changes the SCHEMA
 //    for all companies at once: it has no single company to set. Schema
 //    statements (CREATE, ALTER, GRANT, CREATE POLICY) don't read rows, so
 //    policies don't affect them. A migration that must READ or WRITE company
 //    rows sets the company itself, one company at a time, with
-//    set_config('app.tenant_id', <company>, true) inside its transaction, as
-//    scripts/seed.ts does. (Our owner, neondb_owner, has BYPASSRLS and would
+//    set_config('app.tenant_id', <company>, true) inside its transaction.
+//    (Our owner, neondb_owner, has BYPASSRLS and would
 //    see every row anyway; don't write a migration that depends on that.)
 
 import { createHash } from "node:crypto";

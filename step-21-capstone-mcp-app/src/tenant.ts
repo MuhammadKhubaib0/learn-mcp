@@ -18,45 +18,32 @@
 //    next call; a demoted admin is a member on their very next call.
 //    Membership decides WHICH company's data a call may touch; the role
 //    decides WHAT the call may do there.
-// 4. The tier (shared or dedicated database) and the binding that reaches it
-//    are part of the context, read from the tenants catalog by the router
-//    (src/router.ts) once per request. Only the data layer (forTenant) uses
-//    them; tool code never branches on them (TENANCY.md). If the catalog can't
-//    be read, the request is refused (503), never routed by guess.
-// 5. The context rides to handlers through the SDK's per-request `authInfo`
+// 4. The context rides to handlers through the SDK's per-request `authInfo`
 //    (ctx.http.authInfo), never through module-level variables, which would
 //    leak one caller's company into another's request.
-// 6. Every name the server builds for a company (KV keys, Durable Object
-//    names) starts with org:<orgId>, built ONLY by the helpers below, and every
-//    piece of background work carries a TenantEnvelope that its handler checks
-//    again before acting (reloadTenant).
+// 5. Every key the server builds for a company (the per-person rate limit) starts
+//    with org:<orgId>, built ONLY by tenantKey below.
 
 import { env } from "cloudflare:workers";
 import type { AuthInfo, ServerContext } from "@modelcontextprotocol/server";
 import type { JWTPayload } from "jose";
-import { z } from "zod";
 import { ORG_CLAIM } from "./auth-options";
-import type { PlanId } from "./billing-rules";
-import { DatabaseError } from "./db";
-import { routeFor } from "./router";
 
 export const ROLES = ["admin", "member"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const TIERS = ["shared", "dedicated"] as const;
-export type Tier = (typeof TIERS)[number];
+/** What people call the two roles, in every text and tool input (NOTES.md). */
+export const ROLE_NAMES = { admin: "manager", member: "staff" } as const satisfies Record<Role, string>;
+export type RoleName = (typeof ROLE_NAMES)[Role];
+export const roleFromName = (name: RoleName): Role => (name === "manager" ? "admin" : "member");
 
 /** Everything a handler may know about who is calling. Built once per request. */
 export interface TenantContext {
   orgId: string; // the company in the verified token
   userId: string; // the token's subject
   role: Role; // read from the membership table for THIS request
-  tier: Tier; // which kind of database the company's data lives in
-  database: string; // the Worker binding that reaches it (HYPERDRIVE, or the company's own)
-  plan: PlanId; // step 20: the plan in force for THIS request, read from our database
-  monthlyCalls: number; // that plan's tool calls a month, for the whole company
   clientId: string; // the app calling for them (Claude, ChatGPT, ...)
-  requestId: string; // ties this request's log lines and background work together
+  requestId: string; // ties this request's log lines together
 }
 
 // --- Refusals -----------------------------------------------------------------
@@ -81,12 +68,6 @@ function forbidden(message: string): Response {
 }
 
 // --- Resolving the context ----------------------------------------------------
-
-// 503: we couldn't read where the company's data lives. Retrying later is the
-// fix; guessing a database would be the bug.
-function unavailable(message: string): Response {
-  return Response.json(jsonRpcError(message), { status: 503, headers: { "Retry-After": "30" } });
-}
 
 // Membership and role from the source of truth (Better Auth's member table, as
 // named in migrations/0001_better_auth.sql). null means "not a member".
@@ -118,18 +99,11 @@ export async function resolveTenant(claims: JWTPayload, requestId: string, resou
 
   const membership = await currentRole(userId, orgId);
   if (!membership) {
-    return forbidden("You're no longer a member of this company, so this app can't act for you there. Ask a company admin, or reconnect with another company.");
+    return forbidden("You're no longer a member of this company, so this app can't act for you there. Ask a manager, or reconnect with another company.");
   }
   if ("unknownRole" in membership) return forbidden(`Your role "${membership.unknownRole}" isn't one this server supports.`);
 
-  let route;
-  try {
-    route = await routeFor(orgId);
-  } catch (error) {
-    console.error(JSON.stringify({ event: "route_error", orgId, userId, requestId, message: error instanceof DatabaseError ? error.message : "catalog lookup failed" }));
-    return unavailable("The sales database can't be reached just now, so nothing was run. Try again in a minute.");
-  }
-  return { orgId, userId, role: membership.role, ...route, clientId, requestId };
+  return { orgId, userId, role: membership.role, clientId, requestId };
 }
 
 /** Packs the context into the SDK's AuthInfo for this one request. */
@@ -155,7 +129,7 @@ export function tenantOf(ctx: ServerContext): TenantContext {
   return tenant;
 }
 
-/** The names behind the IDs, for whoami. Read from D1 for the verified IDs only. */
+/** The names behind the IDs, for get_started. Read from D1 for the verified IDs only. */
 export async function tenantNames(tenant: Pick<TenantContext, "orgId" | "userId">): Promise<{ name: string; email: string; company: string }> {
   const row = await env.DB
     .prepare(
@@ -170,7 +144,7 @@ export async function tenantNames(tenant: Pick<TenantContext, "orgId" | "userId"
 
 // --- Tenant-scoped names ------------------------------------------------------
 
-/** Anything that carries the company and user: a TenantContext or an envelope. */
+/** The company and user, the part of the context that data access needs. */
 export type HasTenant = Pick<TenantContext, "orgId" | "userId">;
 
 // A part of a name may not contain ":" (the separator) or be empty. Otherwise
@@ -186,61 +160,12 @@ function checkPart(part: string, what: string): string {
 }
 
 /**
- * A Workers KV key inside the caller's company: org:<orgId>:<part>:<part>...
- * tenantKey(t, "settings") -> "org:abc:settings". The company always comes
- * from the context, never from a part, so two companies can never share an
- * entry. Build EVERY KV key with this; never write a key string by hand.
+ * A key inside the caller's company: org:<orgId>:<part>:<part>...
+ * tenantKey(t, "user", t.userId) -> "org:abc:user:u1". The company always comes
+ * from the context, never from a part, so two companies can never share a key.
+ * Never write a key string by hand.
  */
 export function tenantKey(tenant: HasTenant, ...parts: string[]): string {
-  if (parts.length === 0) throw new Error("tenantKey needs at least one part after the company, for example \"settings\".");
+  if (parts.length === 0) throw new Error("tenantKey needs at least one part after the company, for example \"user\".");
   return ["org", checkPart(tenant.orgId, "orgId"), ...parts.map((p) => checkPart(p, "Each key part"))].join(":");
-}
-
-/**
- * A Durable Object name: per person in a company (the default), or one object
- * for the whole company. tenantObjectName(t) -> "org:abc:user:u1";
- * tenantObjectName(t, "company") -> "org:abc". Same company and user always
- * give the same object; anyone else always gets a different one.
- */
-export function tenantObjectName(tenant: HasTenant, scope: "user" | "company" = "user"): string {
-  const company = `org:${checkPart(tenant.orgId, "orgId")}`;
-  return scope === "company" ? company : `${company}:user:${checkPart(tenant.userId, "userId")}`;
-}
-
-// --- Background work ----------------------------------------------------------
-
-/**
- * What every queue message, Workflow run, task and event carries (steps 12 to
- * 15): who started it and in which company. It is NOT proof of anything when
- * it is handled later: the handler calls reloadTenant first.
- */
-export const TenantEnvelopeSchema = z.strictObject({
-  orgId: z.string().regex(NAME_PART),
-  userId: z.string().regex(NAME_PART),
-  requestId: z.string().regex(NAME_PART),
-});
-export type TenantEnvelope = z.infer<typeof TenantEnvelopeSchema>;
-
-/** The envelope for work started by this request. */
-export function envelopeFor(tenant: TenantContext): TenantEnvelope {
-  return { orgId: tenant.orgId, userId: tenant.userId, requestId: tenant.requestId };
-}
-
-/**
- * For a background handler, right before each consequential action: is the
- * person who started this still a member, and with which role NOW? Returns the
- * current context, or null when they were removed (or the envelope is
- * malformed). Then the handler stops and records why. Never trust the role
- * captured when the work began.
- */
-export async function reloadTenant(envelope: unknown, clientId = "background"): Promise<TenantContext | null> {
-  const parsed = TenantEnvelopeSchema.safeParse(envelope);
-  if (!parsed.success) return null;
-  const { orgId, userId, requestId } = parsed.data;
-  const membership = await currentRole(userId, orgId);
-  if (!membership || "unknownRole" in membership) return null;
-  // The route is read now too: the company may have moved tiers since. A
-  // database problem throws, so the background job retries later.
-  const route = await routeFor(orgId);
-  return { orgId, userId, role: membership.role, ...route, clientId, requestId };
 }

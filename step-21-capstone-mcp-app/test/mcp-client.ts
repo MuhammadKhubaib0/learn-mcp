@@ -21,7 +21,7 @@ const BASE_HEADERS = {
 };
 
 // Anything that answers a Request: the real Worker by default, or a test's own
-// handler (test/bad-tool.test.ts uses one for a throwaway server).
+// handler.
 export type Fetch = (request: Request) => Promise<Response>;
 const workerFetch: Fetch = (request) => exports.default!.fetch(request);
 
@@ -29,7 +29,7 @@ const workerFetch: Fetch = (request) => exports.default!.fetch(request);
 // Each asUser() call keeps its token in its own async context, not a shared
 // variable. A shared one leaked between overlapping calls: a timed-out attempt
 // still running in the background put back a stale token, and the retry's call
-// went out as another user (step 18, NOTES.md; test/mcp-client.test.ts).
+// went out as another user (test/mcp-client.test.ts).
 const tokenScope = new AsyncLocalStorage<string>();
 export function asUser<T>(token: string, run: () => Promise<T>): Promise<T> {
   return tokenScope.run(token, run);
@@ -67,8 +67,6 @@ export function modernCall(id: number, method: string, params: Record<string, un
       // the resource URI for resources/read. The server rejects a mismatch.
       ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
       ...(typeof params.uri === "string" ? { "mcp-name": params.uri } : {}),
-      // Tasks (step 14): tasks/get, tasks/update and tasks/cancel name the task.
-      ...(typeof params.taskId === "string" ? { "mcp-name": params.taskId } : {}),
     },
     {
       jsonrpc: "2.0",
@@ -87,18 +85,15 @@ export function modernCall(id: number, method: string, params: Record<string, un
   );
 }
 
-// The Tasks extension's per-request capability (step 14).
-export const TASKS_CAPS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
-
 /**
  * A 2026-07-28 request with the client capabilities the test chooses (for
- * example TASKS_CAPS), answered as { status, body } WITHOUT asserting 200, so a
+ * example elicitation), answered as { status, body } WITHOUT asserting 200, so a
  * test can check an error answer exactly. Same headers as modernCall.
  */
 export async function modernRaw(
   id: number, method: string, params: Record<string, unknown> = {}, clientCapabilities: Record<string, unknown> = {},
 ): Promise<{ status: number; body: { result?: Record<string, unknown>; error?: { code: number; message: string; data?: unknown } } }> {
-  const name = typeof params.name === "string" ? params.name : typeof params.taskId === "string" ? params.taskId : undefined;
+  const name = typeof params.name === "string" ? params.name : undefined;
   const response = await workerFetch(new Request("http://localhost/mcp", {
     method: "POST",
     headers: {
@@ -157,7 +152,7 @@ export async function callTool(name: string, args: Record<string, unknown> = {},
 }
 
 /**
- * Step 16: a tools/call for the confirmed tools (src/confirm.ts), done the way
+ * A tools/call for the confirmed tools (src/confirm.ts), done the way
  * a client without elicitation must: call, and when the answer asks for the
  * person's confirmation, call again with the confirmation_token it returned
  * (and confirm_text for the typed ones), as if the person had agreed. When no

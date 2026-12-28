@@ -5,13 +5,9 @@
 // never bindings of the deployed Worker. Types only: nothing here runs.
 declare namespace Cloudflare {
 	interface Env {
-		/** Owner DIRECT string for the shared tier's dev branch (migrations, test set-up). */
+		/** Owner DIRECT string for the dev branch (migrations, test set-up). */
 		MIGRATION_DATABASE_URL: string;
-		/** Owner DIRECT string for the enterprise tier's dev branch. */
-		ENTERPRISE_MIGRATION_DATABASE_URL: string;
 		/** The connector string Miniflare uses for HYPERDRIVE locally. */
 		CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: string;
-		/** The connector string Miniflare uses for HYPERDRIVE_ENTERPRISE locally. */
-		CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE: string;
 	}
 }

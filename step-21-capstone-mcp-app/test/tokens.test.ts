@@ -1,19 +1,16 @@
-// Step 16, prompt 3 (risk R4): /mcp accepts only tokens made for THIS server,
+// Risk R4: /mcp accepts only tokens made for THIS server,
 // and never passes a user's token on to anyone.
 //
 // The wrong tokens are made from a REAL access token's claims, re-signed with
 // the server's own key (Better Auth's signJWT keeps a payload's iss, aud and
 // exp). A control token, re-signed with nothing changed, must be accepted: so
 // each refusal is caused by the one field that differs, not by the re-signing.
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignJWT, decodeJwt, generateKeyPair } from "jose";
-import { LIVE_RETRY } from "./live-retry";
-import { asUser, callTool, modernRaw } from "./mcp-client";
+import { asUser, callTool } from "./mcp-client";
 import { type Connected, signUpAndConnect } from "./oauth";
 import { auth } from "../src/auth";
-
-const live = /^postgres(ql)?:\/\//.test(env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ?? "");
 
 /** A raw POST to /mcp with this bearer token; returns status and WWW-Authenticate. */
 async function hit(token: string) {
@@ -21,11 +18,11 @@ async function hit(token: string) {
     method: "POST",
     headers: {
       host: "localhost", authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "whoami",
+      "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "get_started",
     },
     body: JSON.stringify({
       jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "whoami", arguments: {}, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "0" }, "io.modelcontextprotocol/clientCapabilities": {} } },
+      params: { name: "get_started", arguments: {}, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "0" }, "io.modelcontextprotocol/clientCapabilities": {} } },
     }),
   }));
   await res.text();
@@ -35,7 +32,7 @@ async function hit(token: string) {
 const resign = async (payload: Record<string, unknown>) =>
   (await auth.api.signJWT({ body: { payload } })).token;
 
-describe.skipIf(!live)("token checks at /mcp (live)", { timeout: 60_000, retry: LIVE_RETRY }, () => {
+describe("token checks at /mcp", { timeout: 60_000 }, () => {
   let me: Connected;
   let claims: Record<string, unknown>;
   const expectRefused = (r: { status: number; www: string }, what: string) => {
@@ -86,42 +83,20 @@ describe.skipIf(!live)("token checks at /mcp (live)", { timeout: 60_000, retry: 
   });
 });
 
-describe.skipIf(!live)("no token passthrough (live)", { timeout: 120_000, retry: LIVE_RETRY }, () => {
+describe("no token passthrough", { timeout: 60_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("8. no outbound request ever carries the user's token or any Authorization header", async () => {
+  it("8. serving tool calls sends no request anywhere, so the user's token can't leave this server", async () => {
     const me = await signUpAndConnect("No Passthrough");
-    // Recorded as plain values while each request is made: a Request object
-    // can't be read later from another context (Workers I/O isolation).
-    const outbound: Array<{ url: string; authorization: string | null; headerValues: string[]; body: string }> = [];
-    const realFetch = globalThis.fetch;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const req = new Request(input, init);
-      outbound.push({ url: req.url, authorization: req.headers.get("authorization"), headerValues: [...req.headers.values()], body: await req.clone().text() });
-      const url = new URL(req.url);
-      if (url.hostname === "cloudflare-dns.com") return Response.json({ Status: 0, Answer: url.searchParams.get("type") === "A" ? [{ type: 1, data: "93.184.216.34" }] : [] });
-      if (url.hostname === "receiver.example.com") {
-        const body = JSON.parse(await req.text()) as { type?: string; challenge?: string };
-        return body.type === "verification" ? Response.json({ challenge: body.challenge }) : new Response("ok");
-      }
-      return realFetch(input, init);
+    const outbound: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      outbound.push(new Request(input).url);
+      return new Response(null, { status: 599 });
     });
-    // Outbound paths: a webhook subscription (DNS lookups and the signed
-    // challenge POST), and tools that read data and embed a query.
-    const secret = `whsec_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))}`;
-    const sub = await asUser(me.accessToken, () => modernRaw(5, "events/subscribe", {
-      name: "order.created", arguments: {}, cursor: null, delivery: { mode: "webhook", url: "https://receiver.example.com/hook", secret },
-    }));
-    expect(sub.body.error, JSON.stringify(sub.body)).toBeUndefined();
-    await asUser(me.accessToken, () => callTool("search_sales_policy", { question: "What discount can a new customer get?" }));
-    await asUser(me.accessToken, () => callTool("whoami"));
-
-    expect(outbound.length).toBeGreaterThan(0);
-    for (const req of outbound) {
-      expect(req.authorization, req.url).toBeNull();
-      expect(req.body.includes(me.accessToken), req.url).toBe(false);
-      expect(req.headerValues.some((v) => v.includes(me.accessToken)), req.url).toBe(false);
+    for (const tool of ["get_started", "list_company_members"]) {
+      expect((await asUser(me.accessToken, () => callTool(tool))).isError, tool).toBeFalsy();
     }
+    expect(outbound).toEqual([]);
   });
 });
 
@@ -132,7 +107,7 @@ describe("no token passthrough (static)", () => {
     // include Vite's client types, hence the one expected type error.
     // @ts-expect-error import.meta.glob is provided by Vite at build time
     const files = import.meta.glob("../src/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    expect(Object.keys(files).length).toBeGreaterThan(20);
+    expect(Object.keys(files).length).toBeGreaterThan(10);
     const readsHeader = Object.entries(files).filter(([, src]) => /headers\.get\(\s*["']authorization["']\s*\)/i.test(src)).map(([f]) => f);
     expect(readsHeader).toEqual(["../src/index.ts"]);
     const readsToken = Object.entries(files).filter(([, src]) => /authInfo\??\.token\b/.test(src)).map(([f]) => f);

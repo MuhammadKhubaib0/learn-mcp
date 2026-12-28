@@ -11,10 +11,7 @@
 // 3. Answer GET / with a one-line hint, so a browser check after deploying shows
 //    where the MCP endpoint is. Every other request goes to the handler, which
 //    serves /mcp.
-// 4. (Steps 03 and 04 published "resources list changed" here when a note
-//    changed. Step 05 replaced the notes with read-only sales tools, so there is
-//    nothing to announce.)
-// 5. Route auth traffic to Better Auth (src/auth.ts), the OAuth server:
+// 4. Route auth traffic to Better Auth (src/auth.ts), the OAuth server:
 //    - /api/auth/* : sign-up, sign-in, client registration, authorize, token, JWKS.
 //    - /.well-known/* : the discovery documents a client reads after a 401
 //      (protected-resource metadata and authorization-server metadata). They
@@ -22,44 +19,31 @@
 //      Auth's plugins answer them itself.
 //    - /sign-in, /select-company and /consent : the pages a person sees while
 //      connecting (the picker only if they belong to two or more companies).
-//    - /accept-invitation : where an invited person joins a company.
-// 6. /mcp needs a valid access token. requireMcpAuth (from Better Auth's MCP
+//    - /accept-invitation : where an invited person joins a company. GET is the
+//      page; POST uses the invitation, for the person signed in in that browser.
+// 5. /mcp needs a valid access token. requireMcpAuth (from Better Auth's MCP
 //    plugin) checks its signature, issuer, expiry and audience (minted for THIS
 //    /mcp). With no token or a bad one it answers 401 with a WWW-Authenticate
 //    header pointing at our protected-resource metadata, which is how Claude and
 //    ChatGPT discover where to sign in. With a good token, src/tenant.ts builds
 //    the request's tenant context (company and user from the token, current
-//    role from D1, tier), and it rides into the tools as this request's
-//    authInfo (handler.fetch), never through shared state.
-//    /upgrade, /billing/* and /stripe/webhook (step 20, src/billing.ts) are how a
-//    company pays, outside the chat. The webhook takes no token: Stripe's
-//    signature is its proof.
-// 7. CORS preflights (OPTIONS) carry no token by design and run no tools, so
+//    role from D1), and it rides into the tools as this request's authInfo
+//    (handler.fetch), never through shared state.
+// 6. CORS preflights (OPTIONS) carry no token by design and run no tools, so
 //    they go straight to the MCP handler, which answers them.
 
 import { env } from "cloudflare:workers";
-import { queueName } from "./queue-names";
 import { createMcpHandler } from "agents/mcp/server";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { MCP_RESOURCE, auth } from "./auth";
-import { resolveTenant, toAuthInfo } from "./tenant";
+import { ROLE_NAMES, resolveTenant, toAuthInfo } from "./tenant";
 import { checkScopes, scopeMode } from "./scopes";
 import { ORG_CLAIM } from "./auth-options";
-import { acceptInvitationPage, billingResultPage, consentPage, selectCompanyPage, signInPage } from "./pages";
+import { acceptInvitationPage, consentPage, selectCompanyPage, signInPage } from "./pages";
 import { createServer } from "./server";
-import { consumeImports } from "./imports-consumer";
-import { handleStripeWebhook, handleUpgradePage, handleUpgradeStart } from "./billing";
-// The Durable Object class must be exported from the Worker's main module (step 11).
-export { UserState } from "./user-state";
-// So is the Workflow class (step 13): the SALES_REPORT binding runs it.
-export { SalesReportWorkflow } from "./report-workflow";
-// And step 15's per-company events object (subscriptions and deliveries).
-export { CompanyEvents } from "./company-events";
-// And step 20's per-company count of tool calls.
-export { CompanyUsage } from "./company-usage";
-
-// Step 15: the events queues. Their code is loaded on first use, not at start-up.
-const EVENT_QUEUES = new Set([queueName("events"), queueName("events-dlq")]);
+import { acceptInvitation } from "./company-admin";
+import { recordAudit } from "./audit";
+import { safeErrorForLog } from "./errors";
 
 // Module scope: constants and the handler only. Never request data. The factory
 // runs per request.
@@ -70,7 +54,7 @@ const handler = createMcpHandler(() => createServer());
 const protectedMcp = requireMcpAuth(
   auth,
   async (request, claims) => {
-    // Step 16: the scope gate (src/scopes.ts), after the token is verified and
+    // The scope gate (src/scopes.ts), after the token is verified and
     // before any database work. Report mode logs a missing scope and lets the
     // call run; enforce mode refuses it (403 insufficient_scope, built by
     // Better Auth from the error checkScopes throws). An oversized body is
@@ -83,8 +67,7 @@ const protectedMcp = requireMcpAuth(
     });
     if (refused) return refused;
     // ONE tenant context per request: company and user from the token, role
-    // and tier read now. A fresh random requestId ties this request's log lines
-    // (and later, its background work) together.
+    // read now. A fresh random requestId ties this request's log lines together.
     const tenant = await resolveTenant(claims, crypto.randomUUID(), MCP_RESOURCE);
     if (tenant instanceof Response) return tenant; // 401 (no company in the token) or 403 (not a member)
     // requireMcpAuth accepted the token, so the header is "<scheme> <token>".
@@ -94,11 +77,12 @@ const protectedMcp = requireMcpAuth(
   { resource: MCP_RESOURCE },
 );
 
-// Step 16 (risk R11): which sign-in endpoints are limited per IP, and by which binding.
+// Risk R11: which sign-in endpoints are limited per IP, and by which binding.
 const AUTH_LIMITED: Readonly<Record<string, "AUTH_LIMIT" | "REGISTER_LIMIT">> = {
   "/api/auth/sign-up/email": "AUTH_LIMIT",
   "/api/auth/sign-in/email": "AUTH_LIMIT",
   "/api/auth/oauth2/register": "REGISTER_LIMIT",
+  "/accept-invitation": "AUTH_LIMIT",
 };
 
 /**
@@ -120,6 +104,36 @@ async function authRateLimit(request: Request, url: URL, env: Env): Promise<Resp
   });
 }
 
+const answer = (status: number, body: Record<string, string>) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
+
+/**
+ * POST /accept-invitation { secret }: the signed-in person joins the company.
+ * Only our own page may send it (the Origin check), the secret travels only in
+ * the body, and the log and audit row hold the invitation's ID and role only.
+ */
+async function handleAcceptInvitation(request: Request): Promise<Response> {
+  if (request.headers.get("origin") !== new URL(env.BETTER_AUTH_URL).origin) return answer(403, { message: "Open the invitation link and try again." });
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) return answer(401, { message: "Sign in first." });
+  const body = (await request.json().catch(() => null)) as { secret?: unknown } | null;
+  // The secret is 32 bytes in base64url: always 43 characters.
+  const secret = typeof body?.secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(body.secret) ? body.secret : null;
+  let joined;
+  try {
+    joined = secret && (await acceptInvitation(session.user, secret));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "storage_error", tool: "accept_invitation", userId: session.user.id, ...safeErrorForLog(error) }));
+    return answer(503, { message: "The invitation couldn't be used just now. Nothing was changed. Try again in a minute." });
+  }
+  if (!joined) {
+    return answer(403, { message: "This invitation can't be used with this account. It may have expired, been used or been replaced, or be for another email. Ask your manager for a new link." });
+  }
+  const { invitationId, orgId, role, company } = joined;
+  console.log(JSON.stringify({ event: "invitation_accepted", orgId, userId: session.user.id, invitationId, role: ROLE_NAMES[role] }));
+  recordAudit({ orgId, userId: session.user.id, action: "accept_invitation", outcome: "ok", subject: `${invitationId}:${ROLE_NAMES[role]}` });
+  return answer(200, { company, role: ROLE_NAMES[role] });
+}
+
 // Annotated, not `satisfies`: cloudflare.config.ts imports this module to type
 // Env, so Env can't also be inferred from this object (a circular type).
 const worker: ExportedHandler<Env> = {
@@ -127,7 +141,7 @@ const worker: ExportedHandler<Env> = {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/") {
-      return new Response("learn-mcp-step-20: the MCP endpoint is at /mcp\n", {
+      return new Response("learn-mcp-step-21: the MCP endpoint is at /mcp\n", {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
     }
@@ -142,11 +156,9 @@ const worker: ExportedHandler<Env> = {
     if (request.method === "GET" && url.pathname === "/select-company") return selectCompanyPage();
     if (request.method === "GET" && url.pathname === "/accept-invitation") return acceptInvitationPage();
 
-    if (url.pathname === "/upgrade" && request.method === "GET") return handleUpgradePage(request);
-    if (url.pathname === "/upgrade" && request.method === "POST") return handleUpgradeStart(request);
-    if (request.method === "GET" && url.pathname === "/billing/done") return billingResultPage(true);
-    if (request.method === "GET" && url.pathname === "/billing/cancelled") return billingResultPage(false);
-    if (request.method === "POST" && url.pathname === "/stripe/webhook") return handleStripeWebhook(request);
+    if (request.method === "POST" && url.pathname === "/accept-invitation") {
+      return (await authRateLimit(request, url, env)) ?? handleAcceptInvitation(request);
+    }
 
     if (url.pathname === "/mcp") {
       if (request.method === "OPTIONS") return handler(request, env, ctx);
@@ -156,20 +168,5 @@ const worker: ExportedHandler<Env> = {
     return new Response("Not found. The MCP endpoint is at /mcp\n", { status: 404 });
   },
 
-  // The queue consumer (step 12): the order-imports queue and its dead-letter
-  // queue both arrive here; batch.queue says which. Each message is acked or
-  // retried on its own (src/imports.ts), so this never throws for the batch.
-  // Step 15: the events queue and its dead letters are routed by name.
-  async queue(batch) {
-    if (EVENT_QUEUES.has(batch.queue)) {
-      const { consumeEvents } = await import("./event-delivery");
-      await consumeEvents(batch);
-      return;
-    }
-    await consumeImports(batch);
-  },
-
-  // Step 15: no cron. Events whose publish failed after the commit are found
-  // by the company's CompanyEvents alarm, set only after a write (see NOTES.md).
 };
 export default worker;

@@ -1,4 +1,4 @@
--- Migration 0001: Better Auth's tables for step 06 (same schema as steps 04 and 05), in Cloudflare D1.
+-- Migration 0001: Better Auth's sign-in tables, in Cloudflare D1.
 --
 -- GENERATED, don't edit by hand. It comes from our plugin list in
 -- src/auth-options.ts, through auth.schema.ts:
