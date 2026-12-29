@@ -6,7 +6,6 @@
 //   KpiCards  a row of headline numbers
 //   DataTable a table from columns and rows
 //   BarChart  horizontal bars, one series
-//   Field     a labelled form control
 //
 // Consistent props: `label` is always the name a screen reader gets, and the
 // data comes in as `items`, `rows` or `bars`, already formatted or typed.
@@ -18,14 +17,10 @@
 import { StrictMode, useState, type Key, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { App } from "@modelcontextprotocol/ext-apps";
+import { money } from "./inventory";
 import { useToolResult } from "./useToolResult";
 import "./base.css";
 import "./library.css";
-
-/** "Rs 12,345.50": the same format as the tools' text answers. */
-export function rupees(value: number): string {
-  return `Rs ${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-}
 
 export interface Kpi {
   label: string;
@@ -37,8 +32,7 @@ export interface Bar {
   label: string; // UNTRUSTED (product and supplier names): render as text only
   sub: string; // an ID or a category: untrusted too
   detail: string; // the extra numbers for the line below
-  rupees: number;
-  rest: boolean; // "everything else", drawn grey so it isn't read as one group
+  amount: number; // money
 }
 
 /** Draws one screen into the page. */
@@ -54,12 +48,11 @@ export function Screen<T>({ name, loading, children }: { name: string; loading: 
   return children(state.data, app);
 }
 
-/** `live` marks a note that reports progress, so screen readers announce it. */
-export function Heading({ title, note, live = false }: { title: string; note?: string; live?: boolean }) {
+export function Heading({ title, note }: { title: string; note?: string }) {
   return (
     <>
       <h1 className="title">{title}</h1>
-      {note && <p className="muted note" role={live ? "status" : undefined}>{note}</p>}
+      {note && <p className="muted note">{note}</p>}
     </>
   );
 }
@@ -112,58 +105,37 @@ export function DataTable<Row>({ columns, rows, rowKey }: { columns: Column<Row>
 }
 
 /**
- * One series, one colour; "everything else" is grey. Plain HTML bars, because a
- * chart library would add weight and nothing else. Pointing at a bar, or moving
- * to it with the keyboard, shows its numbers below. `compact` is the small
- * version inside a report: thinner bars, and no line of numbers below.
+ * One series, one colour. Plain HTML bars, because a chart library would add
+ * weight and nothing else. Pointing at a bar, or moving to it with the keyboard,
+ * shows its numbers below.
  */
-export function BarChart({ label, bars, compact = false }: { label: string; bars: Bar[]; compact?: boolean }) {
+export function BarChart({ label, bars, currency }: { label: string; bars: Bar[]; currency: string }) {
   const [focus, setFocus] = useState<Bar | null>(null);
-  const max = Math.max(...bars.map((b) => b.rupees), 1);
+  const max = Math.max(...bars.map((b) => b.amount), 1);
+  const describe = (b: Bar) => `${b.label} (${b.sub}): ${money(b.amount, currency)}, ${b.detail}`;
   return (
     <>
-      <ul className={compact ? "bars compact" : "bars"} aria-label={label}>
+      <ul className="bars" aria-label={label}>
         {bars.map((b) => (
           <li
             key={b.key}
-            className={b.rest ? "bar rest" : "bar"}
-            aria-label={describe(b, ", ")}
-            {...(!compact && {
-              tabIndex: 0,
-              onMouseEnter: () => setFocus(b),
-              onMouseLeave: () => setFocus(null),
-              onFocus: () => setFocus(b),
-              onBlur: () => setFocus(null),
-            })}
+            className="bar"
+            aria-label={describe(b)}
+            tabIndex={0}
+            onMouseEnter={() => setFocus(b)}
+            onMouseLeave={() => setFocus(null)}
+            onFocus={() => setFocus(b)}
+            onBlur={() => setFocus(null)}
           >
             <span className="label" title={b.label}>{b.label}</span>
             <span className="track">
-              <span className="fill" style={{ width: `${Math.max(0.5, (b.rupees / max) * 100)}%` }} />
+              <span className="fill" style={{ width: `${Math.max(0.5, (b.amount / max) * 100)}%` }} />
             </span>
-            <span className="value num nowrap">{rupees(b.rupees)}</span>
+            <span className="value num nowrap">{money(b.amount, currency)}</span>
           </li>
         ))}
       </ul>
-      {!compact && (
-        <p className="hover muted" aria-hidden="true">
-          {focus ? describe(focus, " (") : "Point at a bar for its numbers."}
-        </p>
-      )}
+      <p className="hover muted" aria-hidden="true">{focus ? describe(focus) : "Point at a bar for its numbers."}</p>
     </>
-  );
-}
-
-/** "Rice, P007 · Grocery: Rs 100, 3 orders", or with the ID in brackets. */
-function describe(b: Bar, open: ", " | " ("): string {
-  const sub = b.sub ? `${open}${b.sub}${open === " (" ? ")" : ""}` : "";
-  return `${b.label}${sub}: ${rupees(b.rupees)}, ${b.detail}`;
-}
-
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-    </label>
   );
 }

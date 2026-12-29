@@ -11,6 +11,7 @@
   --sr-border: #d1d9e0;
   --sr-surface: #f6f8fa;
   --sr-danger: #b42318;
+  --sr-warning: #8a5300;
   --sr-focus: #0969da;
   color-scheme: light;
   font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
@@ -25,6 +26,7 @@
   --sr-border: #3a3a3a;
   --sr-surface: #2a2a2a;
   --sr-danger: #ff8a80;
+  --sr-warning: #f0b429;
   --sr-focus: #4493f8;
   color-scheme: dark;
 }
@@ -71,13 +73,14 @@ button:focus-visible {
   outline: 2px solid var(--color-border-focus, var(--sr-focus));
   outline-offset: 2px;
 }
-/* Tables: the orders table, the chart's table view and the order form. */
+/* Tables, in every screen. */
 .summary {
   margin: 0 0 8px;
   font-weight: 600;
 }
 .scroll {
   overflow-x: auto;
+  margin: 0 0 8px;
 }
 table {
   width: 100%;

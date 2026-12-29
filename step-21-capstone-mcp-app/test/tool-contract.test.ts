@@ -44,8 +44,13 @@ const CONFIRMED = [
   "correct_stock", "approve_purchase_order", "cancel_purchase_order",
 ];
 
-// Which screen each tool opens (MCP Apps). None yet: the screens come in README prompt 5.
-const SCREENS: Record<string, string> = {};
+// Which screen each tool opens (MCP Apps).
+const SCREENS: Record<string, string> = {
+  list_stock: "ui://stockroom/stock-table.html",
+  review_reorders: "ui://stockroom/reorder-form.html",
+  get_purchase_order: "ui://stockroom/purchase-order.html",
+  get_stock_dashboard: "ui://stockroom/stock-dashboard.html",
+};
 
 // A description is a prompt for the model: long enough to say when to use the
 // tool and when not to, short enough that all of them stay cheap in context.
@@ -140,5 +145,26 @@ describe("the tool contract (offline)", () => {
     const named = SERVER_INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
     expect(named.length).toBeGreaterThan(0);
     for (const name of named) expect(TOOLS, `instructions name ${name}, which isn't a tool`).toContain(name);
+  });
+
+  it("10. the four screen tools can be told apart: each opens with its own screen and sends the model to the right neighbour", () => {
+    // The model picks a screen from these descriptions alone, so an edit that
+    // drops a hand-off fails here.
+    const about = (name: string) => tools().find(([n]) => n === name)![1].description!;
+    const expected: Array<[tool: string, opens: string, handOffs: string[]]> = [
+      ["list_stock", "Opens the stock table:", ["review_reorders", "get_stock_dashboard"]],
+      ["review_reorders", "Opens the reorder form:", ["list_stock", "get_purchase_order", "create_purchase_order"]],
+      ["get_purchase_order", "Opens the card of ONE purchase order", ["list_purchase_orders", "review_reorders", "approve_purchase_order"]],
+      ["get_stock_dashboard", "Opens the dashboard:", ["list_stock", "review_reorders"]],
+    ];
+    expect(expected.map(([t]) => t).sort()).toEqual(Object.keys(SCREENS).sort());
+    for (const [tool, opens, handOffs] of expected) {
+      expect(about(tool).startsWith(opens), `${tool} starts with "${opens}"`).toBe(true);
+      for (const other of handOffs) expect(about(tool), `${tool} should name ${other}`).toContain(other);
+    }
+    // No example request is claimed by two of them.
+    const examples = expected.flatMap(([t]) => about(t).match(/"[^"]+"/g) ?? []);
+    expect(examples.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(examples).size).toBe(examples.length);
   });
 });

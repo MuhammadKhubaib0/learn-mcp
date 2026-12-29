@@ -4,7 +4,7 @@ Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** the core tools are ready (README prompt 4): products, suppliers, stock and purchase orders, on top of sign-in, companies and roles. The screens come in prompt 5, and the two extras in prompt 6.
+**Status:** the core tools (README prompt 4) and the four screens (prompt 5) are ready. The two extras come in prompt 6.
 
 > **Don't deploy yet.** The two Worker secrets aren't set.
 
@@ -264,6 +264,35 @@ I removed each of the three locks once (stock, names, order). The matching race 
 - Staff see prices and stock, so they could work out a value by hand. The app doesn't give it to them.
 
 **Checks:** the typecheck, the build and the architecture check pass. All 29 test files passed on my laptop on 29 December, one file at a time, with the database tests on `dev`. There is no CI for this step yet (prompt 7). Nothing was tried in Claude or ChatGPT, because the server isn't deployed.
+
+## Prompt 5: the four screens (29 December)
+
+| Screen | Tool | Pick it when the person wants to |
+| --- | --- | --- |
+| Stock table | `list_stock` | Look products up |
+| Reorder form | `review_reorders` | Decide what to buy, and order it |
+| Purchase-order card | `get_purchase_order` | See one order that already exists |
+| KPI dashboard | `get_stock_dashboard` | Get an overview, or see the stock value (managers) |
+
+Each description opens with its own screen, gives example requests that no other one uses, and names the tool to use instead.
+
+**How the rules are met**
+- **Stock value:** the server sends `null` to staff. The screen has nothing to hide.
+- **"Not counted yet"** is written in words in the table, the form and the dashboard. If nothing is counted, a manager's dashboard says "Not known yet", not PKR 0.
+- **One order per press:** `review_reorders` now gives each supplier one `order_key`, and the form sends it as the idempotency key. So a double click, a retry, or the same chat opened again later can't make a second order. If the person changed the packs after an order was saved, the server refuses, and the form says so.
+- **Packs, not units:** the person changes whole packs, so a part pack can't be typed. The server still checks every quantity.
+- **Typed text** is shown as text. The build and the architecture check refuse raw HTML.
+- **Without screens,** each tool's text gives the same answer.
+
+**Changed in the shared library:** money uses the company's currency instead of always "Rs", and parts that only step 20's screens used are gone.
+
+**Tests:** `widget-helpers.test.ts` draws each screen with a hostile name, `widgets.test.ts` checks how they are served and the text answers, `tool-contract` 6 and 10 check the links and descriptions, and `orders` 9 sends the form's order twice at the same moment.
+
+**Looked at in the local preview** (`npm run dev:widgets`), with invented data: all four screens, light and dark, a double click (one call sent), the next page, and the form at phone width.
+
+**Not tried yet:** the screens in Claude or ChatGPT, and whether the model picks the right one. That needs a deploy and the 25 prompts of README prompt 7.
+
+**Checks:** the typecheck, the build and the architecture check pass. All 30 test files pass on my laptop on 29 December, one file at a time, with the database tests on `dev`. `cross-tenant` test 3 failed first, because it expected no resources at all. It now expects exactly the four screens, and still refuses every guessed address.
 
 ## Reflection
 

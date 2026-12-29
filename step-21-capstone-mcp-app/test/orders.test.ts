@@ -6,6 +6,7 @@ import { decide, orderNumber, planDecision } from "../src/purchase-orders";
 import { addStaff, as, key, live, newCompany, ok, refused, textOf, tokenOf, yes } from "./company";
 import { LIVE_RETRY } from "./live-retry";
 import { ownerRows } from "./owner-db";
+import { type MadeOrder, type Review, orderArguments, startPacks } from "../widgets/shared/inventory";
 import type { Connected } from "./oauth";
 
 type Order = { number: string; status: string; total: number; lines: Array<{ code: string; quantity: number; received: number }> };
@@ -113,5 +114,18 @@ describe.skipIf(!live)("purchase orders (live)", { timeout: 120_000, retry: LIVE
     expect(ok<Order>(await as(c.staff, "get_purchase_order", { number })).lines[0]!.received).toBe(36);
     const listed = ok<{ orders: Array<{ number: string; fully_received: boolean }> }>(await as(c.staff, "list_purchase_orders", { status: "approved" }));
     expect(listed.orders.find((o) => o.number === number)).toMatchObject({ fully_received: true });
+  });
+
+  it("9. the reorder form: two presses at the same moment make one order, with the review's quantities; other quantities with the same key are refused", async () => {
+    const shop = await newCompany("Form", KARACHI_TRADERS);
+    const review = ok<Review>(await as(shop.staff, "review_reorders"));
+    expect(new Set(review.suppliers.map((g) => g.order_key)).size).toBe(review.suppliers.length); // one key per supplier
+    const group = review.suppliers.find((g) => g.supplier === "Indus Grains")!;
+    const send = (packs: number[]) => as(shop.staff, "create_purchase_order", orderArguments(group, packs));
+    const both = (await Promise.all([send(startPacks(group)), send(startPacks(group))])).map((r) => ok<MadeOrder>(r));
+    expect(both.map((r) => r.result).sort()).toEqual(["already_saved", "saved"]);
+    expect(both[0]!.order).toMatchObject({ number: both[1]!.order.number, status: "waiting", total: group.total, lines: [{ code: "RICE-5", quantity: 36 }] });
+    refused(await send([5]), /idempotency_key was already used for a different order/); // the words the form looks for
+    expect(await ownerRows(shop.orgId, "select 1 from purchase_orders where org_id = $1", [shop.orgId])).toHaveLength(3); // two samples and this one
   });
 });

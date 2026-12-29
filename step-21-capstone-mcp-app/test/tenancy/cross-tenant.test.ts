@@ -26,6 +26,7 @@ import { writeAudit } from "../../src/audit";
 import { ORG_CLAIM } from "../../src/auth-options";
 import { inTenantTransaction } from "../../src/db";
 import { resolveTenant, tenantKey } from "../../src/tenant";
+import { WIDGET_URIS } from "../../src/widgets";
 import { MODERN_VERSION, asUser, callConfirmed, callTool } from "../mcp-client";
 import { BASE, type Connected, connect, cookiesFrom, postJson, signUpAndConnect, uniqueEmail } from "../oauth";
 import { ownerLive, ownerRows } from "../owner-db";
@@ -118,14 +119,16 @@ describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)"
     }
   });
 
-  it("3. there is no resource or prompt to read, whatever URI A guesses", async () => {
+  it("3. the only resources are the four screens, which hold no data, and no guessed URI or prompt gives anything", async () => {
     for (const [method, params] of [
       ["resources/list", {}], ["prompts/list", {}],
-      ["resources/read", { uri: `stockroom://org/${b.orgId}/stock` }], ["prompts/get", { name: `company:${b.orgId}` }],
+      ["resources/read", { uri: `stockroom://org/${b.orgId}/stock` }], ["resources/read", { uri: `ui://stockroom/${b.orgId}/stock-table.html` }], ["prompts/get", { name: `company:${b.orgId}` }],
     ] as const) {
       const { body } = await rpc(a.accessToken, method, params);
       const listed = Object.values((body.result ?? {}) as Record<string, unknown>).filter(Array.isArray).flat();
-      expect(listed, method).toEqual([]);
+      // widgets.test.ts proves that each screen is the same page for every company.
+      const uris = listed.map((x) => (x as { uri?: string }).uri).sort();
+      expect(uris, method).toEqual(method === "resources/list" ? Object.values(WIDGET_URIS).sort() : []);
       if (!method.endsWith("/list")) expect(body.error, method).toBeDefined();
     }
   });

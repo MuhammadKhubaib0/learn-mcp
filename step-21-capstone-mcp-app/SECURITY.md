@@ -1,6 +1,6 @@
 # Stockroom Inventory: threat model
 
-This is the threat model for the server in this folder (`learn-mcp-step-21`), as it stands after README prompt 4: sign-in, companies, roles, products, suppliers, stock and purchase orders. It has no screens yet. Each later prompt adds its own risks and tests here, and README prompt 6 reviews the whole file.
+This is the threat model for the server in this folder (`learn-mcp-step-21`), as it stands after README prompt 5: sign-in, companies, roles, products, suppliers, stock, purchase orders and four screens. Each later prompt adds its own risks and tests here, and README prompt 6 reviews the whole file.
 
 The risk numbers (R1 to R14) are the ones step 16 gave them, because code comments use them. R7 (webhooks), R8 (background jobs) and R14 (handles for reports and imports) don't apply: this product has none of those.
 
@@ -9,7 +9,8 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 ## 1. What the server is
 
 - **One Worker** serves `/mcp`, the OAuth endpoints (`/api/auth/*`, Better Auth), the sign-in pages, and `POST /accept-invitation`.
-- **21 tools:** 10 only read and 11 write. Nine of the 11 can ask the person first. No resources, prompts or screens yet.
+- **21 tools:** 10 only read and 11 write. Nine of the 11 can ask the person first. No prompts yet.
+- **Four screens** (`ui://` resources): the same page for every company, with no data inside. Only the reorder form writes, by calling `create_purchase_order` as the signed-in person.
 - **Data:** D1 holds sign-in data only. Neon holds business data, reached through Hyperdrive as the role `stockroom_app`. There is no other store and no background work.
 
 ## 2. What we protect
@@ -46,13 +47,13 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 | **R5. One company reaches another's data** (A2) | The company comes only from the token. Every query runs in a transaction set to that company, and forced row-level security checks it again in the database. No tool accepts a company or user ID. Every foreign key includes the company. | `tenancy/cross-tenant.test.ts`, `tenant.test.ts`, `connector-role.test.ts` |
 | **R6. A fake app collects a sign-in** (A6) | Callback addresses must be on our list, or on the person's own computer, with a warning on the consent page. | `redirects.test.ts` |
 | **R9. Bad or oversized input** | Every field has a limit, and unknown fields are refused. Names are one line, up to 80 characters, with no invisible marks. | `inputs.test.ts`, `names.test.ts` |
-| **R10. Markup in a name runs in a screen** | Screens are React, and the build refuses raw HTML. | `widget-helpers.test.ts`; each screen adds its own test |
+| **R10. Markup in a name runs in a screen** | Screens are React, and the build refuses raw HTML. They load nothing from other sites. | `widget-helpers.test.ts` draws every screen with a hostile name; `widgets.test.ts` |
 | **R11. Floods** (A9) | 60 tool calls a minute per person. Per network address: 10 sign-ins, sign-ups or invitation uses a minute, and 5 app registrations. | `limits.test.ts` |
 | **R12. A secret leaks** (A8) | Secrets live only in Worker secrets, Hyperdrive and git-ignored files. Logs hold IDs only. | `secrets.test.ts`, `logs.test.ts` |
 | **R13. Nobody can say who did it** | One audit row per tool call and per accepted invitation: IDs, action, outcome and time. The app can't change a row, or delete one younger than 90 days. | `audit.test.ts` |
 | **R15. An invitation link reaches the wrong person** (new) | The link works once, for 24 hours, for one email, and only while the manager who made it is still a manager. A new link cancels the old one. The secret is after the `#`, and only its hash is stored. Better Auth's own invitation and member endpoints are off. | `company-admin.test.ts`, `security.test.ts` |
-| **R16. Staff do a manager's work** (A3) (new) | Approving, correcting stock and changing products, suppliers, prices or settings check the role inside the tool. Staff can cancel only their own waiting orders. For staff, the total stock value isn't even read. | `orders.test.ts`, `stock.test.ts`, `products.test.ts` |
-| **R17. Stock or orders become wrong** (new) | Repeated requests are saved once. Rows are locked, so two people can't take the last box or approve twice. Movements and order lines can't be changed or deleted, because the database role has no right to. | `stock.test.ts`, `orders.test.ts`, `connector-role.test.ts` |
+| **R16. Staff do a manager's work** (A3) (new) | Approving, correcting stock and changing products, suppliers, prices or settings check the role inside the tool. Staff can cancel only their own waiting orders. For staff, the total stock value isn't even read. | `orders.test.ts`, `stock.test.ts`, `products.test.ts`, `widgets.test.ts` |
+| **R17. Stock or orders become wrong** (new) | Repeated requests are saved once, and the reorder form always sends the server's one key. Rows are locked, so two people can't take the last box or approve twice. Movements and order lines can't be changed or deleted, because the database role has no right to. | `stock.test.ts`, `orders.test.ts`, `connector-role.test.ts` |
 
 ## 5. Known limits
 

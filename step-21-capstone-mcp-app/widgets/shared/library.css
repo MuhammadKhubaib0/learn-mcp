@@ -1,13 +1,11 @@
-/* The shared parts' look (library.tsx). One blue for bars and the active step
-   (a light and a dark step, each checked against its own surface); "everything
-   else" is neutral grey. Text stays in the host's text colours. */
+/* The shared parts' look (library.tsx). One blue for bars, a light and a
+   dark one, each checked against its own surface. Text stays in the host's text
+   colours. */
 :root {
   --sr-accent: #257de0;
-  --sr-bar-rest: #8a8a8a;
 }
 :root[data-theme="dark"] {
   --sr-accent: #338ced;
-  --sr-bar-rest: #6b6b6b;
 }
 .title {
   font-size: 1.05em;
@@ -55,7 +53,7 @@
   padding: 3px 4px;
   border-radius: 4px;
 }
-.bars:not(.compact) .bar:hover,
+.bar:hover,
 .bar:focus-visible {
   background: var(--color-background-secondary, var(--sr-surface));
   outline: none;
@@ -79,12 +77,6 @@
   background: var(--sr-accent);
   border-radius: 0 4px 4px 0;
 }
-.rest .fill {
-  background: var(--sr-bar-rest);
-}
-.rest .label {
-  font-style: italic;
-}
 .value {
   font-variant-numeric: tabular-nums;
 }
@@ -92,35 +84,13 @@
   min-height: 1.45em;
   margin: 8px 0 0;
 }
-.compact {
-  margin: 0 0 12px;
-}
-.compact .bar {
-  grid-template-columns: 5.5em 1fr auto;
-  padding: 2px 0;
-}
-.compact .track {
-  height: 10px;
-}
 /* Windows high contrast: bars keep a visible edge. */
 @media (forced-colors: active) {
   .fill {
     background: CanvasText;
   }
-  .rest .fill {
-    background: GrayText;
-  }
 }
 /* Form fields */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0 0 10px;
-}
-.field > span {
-  font-weight: 600;
-}
 select,
 input {
   font: inherit;
@@ -132,11 +102,53 @@ input {
   max-width: 100%;
 }
 input[type="number"] {
-  width: 7em;
+  width: 4em;
   text-align: right;
 }
 select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--color-border-focus, var(--sr-focus));
   outline-offset: 1px;
+}
+/* Stock states: always words, never colour alone. */
+.badge {
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.9em;
+}
+.badge.low,
+.badge.out,
+.warning {
+  color: var(--color-text-warning, var(--sr-warning));
+}
+.badge.out {
+  font-weight: 600;
+}
+.badge.ok,
+.badge.not_counted,
+.uncounted {
+  color: var(--color-text-secondary, var(--sr-muted));
+}
+.badge.not_counted {
+  border-style: dashed;
+}
+.uncounted {
+  font-style: italic;
+}
+/* Parts of a screen, and the form's button */
+.part {
+  font-size: 1em;
+  margin: 14px 0 4px;
+}
+.plain {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.card {
+  margin: 0 0 12px;
+}
+button.primary {
+  font-weight: 600;
+  border-color: var(--color-border-focus, var(--sr-focus));
 }

@@ -28,6 +28,7 @@
 //    yes is sealed to exactly what they were shown (askThenSave, src/plans.ts).
 
 import { env } from "cloudflare:workers";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { DatabaseError, forTenant, type Mode, type Query } from "./db";
@@ -38,7 +39,7 @@ import { MEMBERS_LIMIT, listCompanyMembers, peopleNames } from "./members";
 import { InputError, safeErrorForLog } from "./errors";
 import { type ErrorType, currentTraceId, errorTypeOf, errorTypeOfResult, span, withErrorType } from "./observe";
 import { INVITATION_HOURS, inviteMember, previewInvite, removeMember } from "./company-admin";
-import { registerWidgets } from "./widgets";
+import { WIDGET_URIS, registerWidgets } from "./widgets";
 import type { Plan } from "./plans";
 import { planProduct, productPrices, readProduct, saveProduct } from "./products";
 import { SUPPLIERS_PAGE, listSuppliers, planPrice, planSupplier, savePrice, saveSupplier } from "./suppliers";
@@ -343,7 +344,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-21",
-    version: "0.17.0",
+    version: "0.18.0",
   }, {
     instructions: SERVER_INSTRUCTIONS,
     // A confirmation's requestState is checked (HMAC, expiry, and the company,
@@ -352,7 +353,9 @@ export function createServer(): McpServer {
     requestState: { verify: verifyRequestState },
   });
 
-  // Screens (MCP Apps): ui:// resources from src/widgets.ts.
+  // Screens (MCP Apps): ui:// resources from src/widgets.ts. A tool with a screen
+  // is registered with registerAppTool and names it in _meta.ui.resourceUri. Its
+  // result is the same text and data, so an app without screens loses nothing.
   registerWidgets(server);
 
   server.registerTool(
@@ -814,18 +817,20 @@ export function createServer(): McpServer {
 
   // ---- Stock ----------------------------------------------------------------------
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "list_stock",
     {
       title: "See the stock",
       description:
-        `Lists products by code with their stock, what is on order, and their reorder and target levels. Filter with status: low (at or below the reorder level, including those with none left), out (none left) or not_counted (no first count yet, which is not the same as zero). Use it for "what do we have" or "what is running low". For what to order and how much, use review_reorders. ${STOCK_PAGE} a page: pass next_cursor to see more.`,
+        `Opens the stock table: products one by one, with their stock, what is on order, and their reorder and target levels. Use it to look products up: "how much tea do we have", "show me all our stock", "which products are low", "what haven't we counted". Filter with status: low (at or below the reorder level, including none left), out (none left) or not_counted (no first count yet, which is NOT zero). Not for deciding what to buy or how much: use review_reorders. Not for a summary or what the stock is worth: use get_stock_dashboard. ${STOCK_PAGE} a page: pass next_cursor to see more. The table shows every row, so keep your reply short.`,
       inputSchema: strictInput("list_stock", {
         status: z.enum(["low", "out", "not_counted"]).optional().describe("Leave out for every product."),
         cursor: z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,19}$/, "cursor is the next_cursor from an earlier page.").optional().describe("next_cursor from the previous page."),
       }),
-      outputSchema: z.object({ products: z.array(z.object(stockShape)), total: z.number().describe("Products that match, on all pages."), next_cursor: z.string().nullable() }),
+      outputSchema: z.object({ status_filter: z.enum(["low", "out", "not_counted"]).nullable(), products: z.array(z.object(stockShape)), total: z.number().describe("Products that match, on all pages."), next_cursor: z.string().nullable() }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS["stock-table"] } },
     },
     withTenant("list_stock", async ({ status, cursor }, tenant) => {
       const found = await fromDatabase("list_stock", tenant, "read", (query, t) => listStock(query, t.orgId, status, cursor));
@@ -833,7 +838,7 @@ export function createServer(): McpServer {
       const { products, total, next_cursor } = found.value;
       const lines = products.map((p) => `- ${p.code} ${p.name}: ${stockText(p)}${p.status === "low" || p.status === "out" ? ` (${p.status.toUpperCase()}, reorder at ${p.reorder_level})` : ""}${p.on_order ? `, ${p.on_order} on order` : ""}`);
       return {
-        structuredContent: { products, total, next_cursor },
+        structuredContent: { status_filter: status ?? null, products, total, next_cursor },
         content: [{ type: "text" as const, text: products.length === 0
           ? (status || cursor ? "No products match." : "No products here yet. A manager can add one with save_product.")
           : `${total} product(s)${status ? ` with status ${status}` : ""}:\n${lines.join("\n")}${next_cursor ? "\nMore: pass next_cursor." : ""}` }],
@@ -916,17 +921,19 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "review_reorders",
     {
       title: "Review what to reorder",
       description:
-        `Works out what to order now, by preferred supplier: every product at or below its reorder level, with the quantity to order (target minus stock minus what is already on order, rounded up to full packs), the price, and a warning when a supplier's total is below their smallest order. It also lists products with no supplier, those already on order, and those not counted yet. Use it for the weekly review or "what should we order". It orders nothing: create_purchase_order does, one order per supplier. Use its quantities as they are. At most ${REVIEW_LIMIT} products.`,
+        `Opens the reorder form: what to buy now and how much, by preferred supplier. Use it for "what should we order", "do the weekly review", "we're running out, order more". The server works out each quantity (target minus stock minus what is already on order, rounded up to full packs): use them as they are. It warns when a supplier's total is below their smallest order, and lists low products with no supplier or enough on order, and products not counted yet. It saves nothing itself: the user checks the packs and presses the form's button. If the app shows no form, or the user says yes in the chat, call create_purchase_order once per supplier with that supplier's order_key as the idempotency_key. Not for looking stock up: use list_stock. Not for an order that already exists: use get_purchase_order. At most ${REVIEW_LIMIT} products.`,
       inputSchema: strictInput("review_reorders", {}),
       outputSchema: z.object({
         currency: z.string(),
         suppliers: z.array(z.object({
           supplier: z.string(), delivery_days: z.number(), min_order: z.number(), total: z.number(), below_min_order: z.boolean(),
+          order_key: z.string().describe("The idempotency_key for the order made from this group, in the form or in the chat, so it is saved once."),
           lines: z.array(z.object({
             ...briefShape, stock: z.number(), on_order: z.number(), reorder_level: z.number(), target_level: z.number(),
             order_quantity: z.number().describe("In units, always full packs."), packs: z.number(), pack_size: z.number(), pack_price: z.number(), line_total: z.number(),
@@ -938,13 +945,16 @@ export function createServer(): McpServer {
         truncated: z.boolean(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS["reorder-form"] } },
     },
     withTenant("review_reorders", async (_args, tenant) => {
       const found = await fromDatabase("review_reorders", tenant, "read", async (query, t) => ({
         currency: (await readSettings(query, t.orgId)).currency, ...(await reviewReorders(query, t.orgId)),
       }));
       if (!found.ok) return found.error;
-      const r = found.value;
+      // One key per supplier. It belongs to this result, so the same form opened
+      // again still sends the same key and can't make a second order.
+      const r = { ...found.value, suppliers: found.value.suppliers.map((g) => ({ ...g, order_key: crypto.randomUUID() })) };
       const text = [
         ...r.suppliers.flatMap((g) => [
           `${g.supplier} (${g.delivery_days} days), total ${money(g.total, r.currency)}${g.below_min_order ? `, BELOW their smallest order of ${money(g.min_order, r.currency)}` : ""}:`,
@@ -959,12 +969,13 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_stock_dashboard",
     {
       title: "See the stock at a glance",
       description:
-        "Shows the main numbers now: how many products are low, out or not counted, orders waiting for approval and on the way, and the five lowest products. For managers it also gives the total stock value, at today's price from each product's preferred supplier; it isn't an accountant's valuation. Staff don't get the value: say that only managers see it, and don't work it out for them. Use it for an overview or what the stock is worth. For the full list, use list_stock.",
+        "Opens the dashboard: the whole stockroom in a few numbers. How many products are low, out or not counted, orders waiting for approval and on the way, and the five lowest products. Use it for \"how are we doing\", \"give me an overview\" or \"what is our stock worth\". Managers also get the total stock value, at today's price from each product's preferred supplier; it isn't an accountant's valuation. Staff don't get it: say that only managers see it, and don't work it out for them. Not for a list of products: use list_stock. Not for what to buy: use review_reorders.",
       inputSchema: strictInput("get_stock_dashboard", {}),
       outputSchema: z.object({
         products: z.number(), low: z.number().describe("At or below the reorder level, including those that are out."), out: z.number(), not_counted: z.number(),
@@ -976,6 +987,7 @@ export function createServer(): McpServer {
         }).nullable().describe("null for staff: only managers see it."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS["stock-dashboard"] } },
     },
     withTenant("get_stock_dashboard", async (_args, tenant) => {
       const manager = tenant.role === "admin";
@@ -992,7 +1004,7 @@ export function createServer(): McpServer {
         content: [{ type: "text" as const, text: [
           `${d.products} product(s): ${d.low} low (${d.out} with none left), ${d.not_counted} not counted yet. Orders: ${d.orders_waiting} waiting for approval, ${d.orders_on_the_way} on the way.`,
           ...(d.lowest.length ? [`Lowest: ${d.lowest.map((p) => `${p.code} ${p.name} (${p.stock} of ${p.reorder_level})`).join("; ")}`] : []),
-          v ? `Stock value: ${money(v.total, v.currency)}, at today's price from the preferred suppliers. Not an accountant's valuation.${v.without_price ? ` ${v.without_price} product(s) have no price and aren't in it.` : ""}`
+          v ? `Stock value: ${money(v.total, v.currency)}, at today's price from the preferred suppliers. Not an accountant's valuation.${v.without_price ? ` ${v.without_price} product(s) have no price and aren't in it.` : ""}${d.not_counted ? ` ${d.not_counted} product(s) not counted yet aren't in it either.` : ""}`
             : "Only managers see the total stock value.",
         ].join("\n") }],
       };
@@ -1034,15 +1046,17 @@ export function createServer(): McpServer {
     }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_purchase_order",
     {
       title: "See one purchase order",
       description:
-        "Shows one purchase order by its number: supplier, status, every line with its quantity, packs, price and how much was received, the total, the note, and who made and decided it. Use it when the user asks about one order, or before they approve or cancel it. If they don't know the number, use list_purchase_orders first.",
+        "Opens the card of ONE purchase order that already exists, by its number: supplier, status, each product with its quantity, packs, price and how much was received, the total, the note, and who made and decided it. Use it for \"show me PO-0003\", \"has that order arrived\", or before a manager approves or cancels it. The card changes nothing: use approve_purchase_order or cancel_purchase_order for that. If the number isn't known, use list_purchase_orders first. For a new order, use review_reorders.",
       inputSchema: strictInput("get_purchase_order", { number: orderField }),
       outputSchema: z.object(orderShape),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGET_URIS["purchase-order"] } },
     },
     withTenant("get_purchase_order", async ({ number }, tenant) => {
       const found = await fromDatabase("get_purchase_order", tenant, "read", (query, t) => readOrder(query, t.orgId, orderNumber(number)));

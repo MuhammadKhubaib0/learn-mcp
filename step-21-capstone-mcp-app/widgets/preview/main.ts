@@ -9,7 +9,7 @@
 // allow-same-origin, so this page can LOOK INSIDE it and flag a widget that
 // rendered the hostile name as HTML. Real hosts don't allow that.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { FIXTURES, HOSTILE_NAME } from "./fixtures";
+import { FIXTURES, HOSTILE_NAME, pretendServer } from "./fixtures";
 
 // Every built widget, as raw text, loaded only when chosen.
 const BUILT = import.meta.glob<string>("../dist/*/index.html", { query: "?raw", import: "default" });
@@ -35,7 +35,8 @@ let bridge: AppBridge | null = null;
 
 async function load() {
   const fixture = FIXTURES[fixtureSelect.value];
-  if (!fixture) return note("No screens yet.");
+  if (!fixture) return note("No such fixture.");
+  const answer = pretendServer();
   const theme = themeSelect.value as "light" | "dark";
   document.body.classList.toggle("dark", theme === "dark");
   log.textContent = "";
@@ -45,12 +46,12 @@ async function load() {
   // The host listens BEFORE the widget loads, as real hosts do: the widget says
   // hello (ui/initialize) as soon as its script runs. The theme goes in the
   // options, because sending it before the widget has connected would fail.
-  bridge = new AppBridge(null, { name: "Stockroom preview", version: "0.16.0" }, { serverTools: {} }, { hostContext: { theme, displayMode: "inline" } });
+  bridge = new AppBridge(null, { name: "Stockroom preview", version: "0.18.0" }, { serverTools: {} }, { hostContext: { theme, displayMode: "inline" } });
   // The widget calling a tool back (Next page...). A real host forwards this to
-  // the server with the user's token; here it is only noted.
+  // the server with the user's token; here a pretend server answers.
   bridge.oncalltool = async (call) => {
     note(`tools/call ${call.name} ${JSON.stringify(call.arguments ?? {})}`);
-    return { isError: true, content: [{ type: "text", text: `The preview has no ${call.name}.` }] };
+    return answer(call.name, call.arguments ?? {});
   };
   // The widget telling the model something quietly (no new chat turn).
   bridge.onupdatemodelcontext = async (update) => {
