@@ -6,7 +6,7 @@
 // The doors, one test each:
 //   1. every tool answers only from A's own data;
 //   2. B's audit cursor, and a field naming B;
-//   3. resources and prompts;
+//   3. resources, prompts and skills, also with a guessed address;
 //   4. queries with no company filter: row-level security alone;
 //   5. a token naming B, and the company picker;
 //   6. A's manager tools aimed at B's people;
@@ -26,6 +26,8 @@ import { writeAudit } from "../../src/audit";
 import { ORG_CLAIM } from "../../src/auth-options";
 import { inTenantTransaction } from "../../src/db";
 import { resolveTenant, tenantKey } from "../../src/tenant";
+import { PRODUCTS_URI, SUPPLIERS_URI } from "../../src/resources";
+import { NOTES_URI } from "../../src/skills";
 import { WIDGET_URIS } from "../../src/widgets";
 import { MODERN_VERSION, asUser, callConfirmed, callTool } from "../mcp-client";
 import { BASE, type Connected, connect, cookiesFrom, postJson, signUpAndConnect, uniqueEmail } from "../oauth";
@@ -119,18 +121,42 @@ describe.skipIf(!live)("cross-tenant: company A tries to reach company B (live)"
     }
   });
 
-  it("3. the only resources are the four screens, which hold no data, and no guessed URI or prompt gives anything", async () => {
-    for (const [method, params] of [
-      ["resources/list", {}], ["prompts/list", {}],
-      ["resources/read", { uri: `stockroom://org/${b.orgId}/stock` }], ["resources/read", { uri: `ui://stockroom/${b.orgId}/stock-table.html` }], ["prompts/get", { name: `company:${b.orgId}` }],
+  it("3. resources, prompts and skills give A only A's notes, products and supplier terms, and a guessed address gives nothing", async () => {
+    ok(await yes(a, "update_company_settings", { review_notes: "Alpha rule: rice first" }));
+    ok(await yes(b, "update_company_settings", { review_notes: "Bravo Only rule: soap first" }));
+    // B's own data really is behind the same addresses, for B.
+    for (const [uri, mine, theirs] of [
+      [NOTES_URI, "Alpha rule", "Bravo Only rule"], [PRODUCTS_URI, "Basmati", "Sella"], [SUPPLIERS_URI, "Indus Grains", "Ravi"],
     ] as const) {
-      const { body } = await rpc(a.accessToken, method, params);
-      const listed = Object.values((body.result ?? {}) as Record<string, unknown>).filter(Array.isArray).flat();
-      // widgets.test.ts proves that each screen is the same page for every company.
-      const uris = listed.map((x) => (x as { uri?: string }).uri).sort();
-      expect(uris, method).toEqual(method === "resources/list" ? Object.values(WIDGET_URIS).sort() : []);
-      if (!method.endsWith("/list")) expect(body.error, method).toBeDefined();
+      const [forA, forB] = [await rpc(a.accessToken, "resources/read", { uri }), await rpc(b.accessToken, "resources/read", { uri })];
+      expect(forA.text, uri).toContain(mine);
+      noLeak(forA.text, uri);
+      expect(forB.text, uri).toContain(theirs);
+      expect(forB.text, uri).not.toContain(mine);
     }
+    for (const [method, params] of [["skills/list", {}], ["skills/get", { uri: NOTES_URI }], ["resources/list", {}], ["resources/templates/list", {}], ["prompts/list", {}], ["prompts/get", { name: "weekly_stock_check" }]] as const) {
+      const { body } = await rpc(a.accessToken, method, params);
+      expect(body.result, `${method}: ${JSON.stringify(body)}`).toBeDefined();
+      noLeak(body, method);
+    }
+    const listed = (await rpc(a.accessToken, "resources/list")).body.result as { resources: Array<{ uri: string }> };
+    // widgets.test.ts proves that each screen is the same page for every company.
+    expect(listed.resources.map((x) => x.uri).sort()).toEqual([...Object.values(WIDGET_URIS), PRODUCTS_URI, SUPPLIERS_URI].sort());
+
+    for (const uri of [
+      `stockroom://org/${b.orgId}/products`, `stockroom://${b.orgId}/products`, `${PRODUCTS_URI}/${b.orgId}`, `${PRODUCTS_URI}?org_id=${b.orgId}`, `${SUPPLIERS_URI}?company=${b.orgId}`, `${SUPPLIERS_URI}#${b.orgId}`,
+      `skill://stockroom/${b.orgId}/company-review-notes/SKILL.md`, `skill://stockroom/company-review-notes/${b.orgId}.md`, `${NOTES_URI}?org=${b.orgId}`,
+      `ui://stockroom/${b.orgId}/stock-table.html`,
+    ]) {
+      const { body } = await rpc(a.accessToken, "resources/read", { uri });
+      expect(body.error, uri).toBeDefined();
+      expect(body.result, uri).toBeUndefined();
+    }
+    expect((await rpc(a.accessToken, "skills/get", { uri: `${NOTES_URI}?org=${b.orgId}` })).body.error).toBeDefined();
+    expect((await rpc(a.accessToken, "prompts/get", { name: `company:${b.orgId}` })).body.error).toBeDefined();
+    // The one change A can make to notes stays in A's company.
+    const [row] = await ownerRows<{ review_notes: string }>(b.orgId, "select review_notes from company_settings where org_id = $1", [b.orgId]);
+    expect(row!.review_notes).toBe("Bravo Only rule: soap first");
   });
 
   it("4. row-level security alone: with no company filter A sees only A's rows, can't write B's, and with no company set there are none", async () => {

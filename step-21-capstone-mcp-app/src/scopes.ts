@@ -90,6 +90,8 @@ export const METHOD_SCOPES: Readonly<Record<string, readonly string[]>> = {
   // Reads
   "resources/read": READ,
   "prompts/get": READ,
+  "skills/list": READ, // the company's own notes are one of them
+  "skills/get": READ,
   "completion/complete": READ,
   "subscriptions/listen": READ,
 };

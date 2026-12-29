@@ -18,9 +18,10 @@ interface ReadResult { result: { contents: Array<{ uri: string; mimeType: string
 describe("the screens as resources", () => {
   it("1. lists the four screens, each with its own description", async () => {
     const listed = (await modernCall(1, "resources/list")) as { result: { resources: Array<{ uri: string; mimeType?: string; description?: string }> } };
-    expect(listed.result.resources.map((r) => r.uri).sort()).toEqual([...URIS].sort());
-    for (const r of listed.result.resources) expect(r.mimeType, r.uri).toBe(MCP_APP_MIME);
-    expect(new Set(listed.result.resources.map((r) => r.description?.split(".")[0]))).toEqual(new Set(["TABLE", "FORM", "CARD", "DASHBOARD"]));
+    const screens = listed.result.resources.filter((r) => r.uri.startsWith("ui://"));
+    expect(screens.map((r) => r.uri).sort()).toEqual([...URIS].sort());
+    for (const r of screens) expect(r.mimeType, r.uri).toBe(MCP_APP_MIME);
+    expect(new Set(screens.map((r) => r.description?.split(".")[0]))).toEqual(new Set(["TABLE", "FORM", "CARD", "DASHBOARD"]));
   });
 
   it("2. each is one self-contained page, the same for two companies, with none of their data", async () => {

@@ -55,6 +55,7 @@ This is the support guide for `learn-mcp-step-21`, once it is deployed. It says 
 | `database_error`, `storage_error`, `tool_threw` | Something failed in Neon, in D1 or in our code: the error's class and code, never its values. |
 | `audit_write_failed` | An audit row was lost. |
 | `auth_rate_limited` | One network address went over the sign-in limits. |
+| `company_read` | A resource or the company's notes skill was read: `what`, the IDs, `outcome`, `errorType` and `ms`. |
 | `scope_missing`, `mcp_body_too_large` | A call was refused before it reached a tool. |
 
 ### 3. Traces and custom spans

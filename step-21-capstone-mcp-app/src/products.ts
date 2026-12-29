@@ -101,3 +101,10 @@ export const productPrices = (q: Query, orgId: string, code: string) =>
     `select s.name as supplier, ps.pack_size, ps.pack_price::float8 as pack_price, ps.preferred, s.delivery_days
        from product_suppliers ps join suppliers s using (org_id, supplier_id)
       where ps.org_id = $1 and ps.product_code = $2 order by ps.preferred desc, s.name limit 50`, [orgId, code]);
+
+/** The product range, by code, for the product list resource. */
+export const listProducts = (q: Query, orgId: string, limit: number) =>
+  q<{ code: string; name: string; other_names: string[]; unit: string; reorder_level: number; target_level: number }>(
+    `select code, name, unit, reorder_level, target_level,
+            array(select o.name from product_other_names o where o.org_id = p.org_id and o.product_code = p.code order by o.name) as other_names
+       from products p where org_id = $1 order by code limit $2`, [orgId, limit]);

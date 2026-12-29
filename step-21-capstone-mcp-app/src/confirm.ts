@@ -155,8 +155,10 @@ async function spend(tenant: TenantContext, nonce: string): Promise<boolean> {
  */
 export async function confirm(ctx: ServerContext, tenant: TenantContext, spec: ConfirmSpec): Promise<ConfirmOutcome> {
   const hash = await argsHash(spec.args);
+  // Only the start of the summary: the hash already covers every detail, and the
+  // model has to copy the token exactly, so it stays short.
   const fresh = async (): Promise<ConfirmPayload> => ({
-    v: 1, tool: spec.tool, argsHash: hash, summary: spec.summary, ...(spec.typed ? { expect: spec.typed } : {}), nonce: crypto.randomUUID(),
+    v: 1, tool: spec.tool, argsHash: hash, summary: spec.summary.slice(0, 200), ...(spec.typed ? { expect: spec.typed } : {}), nonce: crypto.randomUUID(),
   });
   const ask = spec.typed
     ? `${spec.summary} This can't be undone. To confirm, type the email ${spec.typed}.`

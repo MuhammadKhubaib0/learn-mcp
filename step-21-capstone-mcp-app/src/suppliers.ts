@@ -22,6 +22,15 @@ export const listSuppliers = (q: Query, orgId: string, after: string | undefined
       where org_id = $1 and ($2::text is null or name_key(name) > name_key($2)) order by name_key(name) limit $3`,
     [orgId, after ?? null, SUPPLIERS_PAGE + 1]);
 
+/** What suppliers charge, by supplier and product. */
+export const listPrices = (q: Query, orgId: string, limit: number) =>
+  q<{ supplier: string; code: string; product: string; pack_size: number; pack_price: number; preferred: boolean }>(
+    `select s.name as supplier, p.code, p.name as product, ps.pack_size, ps.pack_price::float8 as pack_price, ps.preferred
+       from product_suppliers ps
+       join suppliers s on s.org_id = ps.org_id and s.supplier_id = ps.supplier_id
+       join products p on p.org_id = ps.org_id and p.code = ps.product_code
+      where ps.org_id = $1 order by name_key(s.name), p.code limit $2`, [orgId, limit]);
+
 export async function planSupplier(q: Query, t: HasTenant, input: SupplierInput): Promise<Plan<Stored & { close: string[] }>> {
   const typed = goodName(input.name, "The supplier's name");
   const found = await supplierNamed(q, t.orgId, typed);

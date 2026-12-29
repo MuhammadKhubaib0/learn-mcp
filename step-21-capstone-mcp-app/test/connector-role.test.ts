@@ -62,7 +62,7 @@ describe.skipIf(!live)("the connector role, stockroom_app (live)", { retry: LIVE
       where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_column_privilege(c.oid, a.attnum, 'UPDATE')
       group by c.relname order by c.relname`);
     expect(Object.fromEntries(rows.map((r) => [r.t, r.columns]))).toEqual({
-      company_settings: "currency time_zone updated_at updated_by",
+      company_settings: "currency review_notes time_zone updated_at updated_by",
       product_suppliers: "pack_price pack_size preferred",
       products: "name reorder_level target_level unit",
       purchase_orders: "decided_at decided_by status",

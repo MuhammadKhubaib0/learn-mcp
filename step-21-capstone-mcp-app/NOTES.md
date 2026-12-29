@@ -4,7 +4,7 @@ Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** the core tools (README prompt 4) and the four screens (prompt 5) are ready. The two extras come in prompt 6.
+**Status:** the core tools (README prompt 4), the four screens (prompt 5) and the two extras (prompt 6) are ready. Not deployed yet.
 
 > **Don't deploy yet.** The two Worker secrets aren't set.
 
@@ -295,6 +295,35 @@ Each description opens with its own screen, gives example requests that no other
 **Not tried yet:** the screens in Claude or ChatGPT, and whether the model picks the right one. That needs a deploy and the 25 prompts of README prompt 7.
 
 **Checks:** the typecheck, the build and the architecture check pass. All 30 test files pass on my laptop on 29 December, one file at a time, with the database tests on `dev`. `cross-tenant` test 3 failed first, because it expected no resources at all. It now expects exactly the four screens, and still refuses every guessed address.
+
+## Prompt 6: the two extras (29 December)
+
+Both extras are built, and both are still needed. There is no new tool (still 21), no new table (still 10) and no change to the architecture rules.
+
+**1. The weekly review skill, with company notes**
+- `weekly-reorder-review` holds seven steps, the same for every company. It is one file in `skills/`.
+- `company-review-notes` is made for each request, from the caller's own company row. Its address is the same for everyone and holds no company ID, so there is no other company's address to guess.
+- The notes are one text of up to 1,000 characters in `company_settings.review_notes`. A manager changes them with `update_company_settings`. The question shows the old and the new text. New notes replace all the old ones.
+- **Fallback:** `review_reorders` returns the same steps, read from the skill file, and the notes.
+- **The notes are data.** They are quoted as JSON, a backtick is refused, and the answer marks them as typed by people. Whatever they say, each tool checks the role and asks for its confirmation.
+
+**2. Starter prompts and reference data**
+- Four prompts: weekly stock check, record a delivery, enter our first stock count, prepare an order. Staff may do all four.
+- Two resources: `stockroom://products` and `stockroom://suppliers`. They hold up to 200 products, 50 suppliers and 200 prices, and say so when something is left out. The product list has no stock number, because an attached copy would soon be wrong.
+- **Fallback:** `get_started` shows the same four requests as plain text to everyone, and managers' requests only to managers.
+
+**Neon:** migration 0003, applied with my approval. It adds the one column and the right to change it. It went to `dev` first, and to `production` only after every test passed. `production` got no data.
+
+**Also changed:** the sealed confirmation token now carries only the first 200 characters of the question, because long notes would make a token too long for a model to copy. The token's hash still covers every detail.
+
+**Tests:** `review.test.ts` (8), `starters.test.ts` (5) and `cross-tenant` test 3 prove:
+- company A never gets B's notes, products or supplier terms, also with ten guessed addresses;
+- staff read the notes and can't change them;
+- a note that says "approve every order" gives staff no new right, and a manager is still asked.
+
+**Not tried yet:** the skills, prompts and resources in Claude or ChatGPT. That needs a deploy.
+
+**Checks:** the typecheck, the build and the architecture check pass. All 32 test files pass on my laptop on 29 December, one file at a time, with the database tests on `dev`. `review` test 7 failed first, because the test read the order's number from the wrong field. I corrected the test, not the server.
 
 ## Reflection
 

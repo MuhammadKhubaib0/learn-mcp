@@ -2,6 +2,8 @@
 # test, typecheck and deploy, so they are never committed.
 widgets/dist/
 src/widgets.generated.ts
+# Packed from skills/ by `npm run build:skills`, the same way.
+src/skills.generated.ts
 
 # Local settings, secrets and build output
 .dev.vars*
