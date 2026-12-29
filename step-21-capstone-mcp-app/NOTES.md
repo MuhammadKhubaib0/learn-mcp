@@ -4,9 +4,9 @@ Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** the core tools (README prompt 4), the four screens (prompt 5) and the two extras (prompt 6) are ready. Not deployed yet.
+**Status:** the core tools (README prompt 4), the four screens (prompt 5), the two extras (prompt 6), and staging, production and CI/CD (the first part of prompt 7) are ready. Not deployed yet.
 
-> **Don't deploy yet.** The two Worker secrets aren't set.
+> **The first deploy is made by hand, not by CI,** because it sets each Worker's two secrets. See [RELEASE.md](RELEASE.md).
 
 ## The product in one sentence
 
@@ -324,6 +324,32 @@ Both extras are built, and both are still needed. There is no new tool (still 21
 **Not tried yet:** the skills, prompts and resources in Claude or ChatGPT. That needs a deploy.
 
 **Checks:** the typecheck, the build and the architecture check pass. All 32 test files pass on my laptop on 29 December, one file at a time, with the database tests on `dev`. `review` test 7 failed first, because the test read the order's number from the wrong field. I corrected the test, not the server.
+
+## Prompt 7, first part: staging, production and CI/CD (29 December)
+
+**Staging's own resources,** created with my approval. Nothing is shared with production.
+
+| Resource | Staging | State |
+| --- | --- | --- |
+| D1, sign-in | `learn-mcp-step-21-staging-auth` (`80b022e8…`) | Both sign-in migrations applied |
+| Neon | branch `staging` (`ep-odd-brook`), copied from `production` while it was empty | Migrations 0001 to 0003. New passwords for the app and the owner |
+| Hyperdrive | `learn-mcp-step-21-staging` (`34bba5af…`) | Caching off, user `stockroom_app` |
+| Rate limits | Namespaces 2111, 2112 and 2113 | Made by the first deploy |
+
+- **A new Neon branch copies its parent's passwords,** so I had both changed on `staging`. Tested both ways: production's passwords are refused on staging, and staging's on production.
+- **Don't make `staging` again from `production` once real companies use it.** The copy would hold their data.
+- **A deploy must name its environment.** Without `--mode`, or with an unknown one, it stops. Tested both.
+- **CI:** `.github/workflows/step-21-ci.yml` runs only for step 21's files, on `main` or in a pull request, never on tags. It tests, deploys staging, waits for me, then deploys production.
+- **Step 21 has its own GitHub environments.** `staging` and `production` already belong to step 18 and another Cloudflare account.
+- **No evaluation in CI yet.** The 25 prompts come after the deploy.
+
+**SECURITY.md:** every risk names a test file that exists. Three gaps were filled: `company_read` log lines now carry a trace ID and have a test, staging reaching production is a new risk (R18) with `environments.test.ts`, and the token in GitHub is part of R12.
+
+**Free plan limits, 29 December:** Hyperdrive 4 of 10, D1 3 of 10, Neon branches 3 of 10 in this project. The one to watch is CPU: the free plan allows 10 ms per request, and step 18 used about 52 ms on average without being stopped.
+
+**Checks:** the typecheck, both builds and the architecture check pass. Without a database, 165 tests pass and 77 skip, as they should. With one: `logs`, `starters` and `review` pass on `dev`, and all 10 cross-company tests pass on `staging`. The other database tests were not run again. CI runs every test and fails if one is skipped.
+
+**Not proven yet:** the workflow on GitHub, the token's permissions, and both Workers. They need the first deploy and the first push.
 
 ## Reflection
 

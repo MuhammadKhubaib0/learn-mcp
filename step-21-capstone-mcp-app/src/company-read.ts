@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { ProtocolError, ProtocolErrorCode, type ServerContext } from "@modelcontextprotocol/server";
 import { type Query, forTenant } from "./db";
 import { safeErrorForLog } from "./errors";
-import { errorTypeOf } from "./observe";
+import { currentTraceId, errorTypeOf } from "./observe";
 import { type HasTenant, tenantKey, tenantOf } from "./tenant";
 
 /** Only the asking client may keep an answer, and it asks again each time. */
@@ -18,7 +18,7 @@ export async function companyRead<T>(ctx: ServerContext, what: string, work: (qu
   const tenant = tenantOf(ctx);
   const started = Date.now();
   const line = (outcome: string, errorType: string | null) => console.log(JSON.stringify({
-    event: "company_read", what, orgId: tenant.orgId, userId: tenant.userId, clientId: tenant.clientId, requestId: tenant.requestId, outcome, errorType, ms: Date.now() - started,
+    event: "company_read", what, orgId: tenant.orgId, userId: tenant.userId, clientId: tenant.clientId, requestId: tenant.requestId, outcome, errorType, traceId: currentTraceId() ?? null, ms: Date.now() - started,
   }));
   const { success } = await env.USER_LIMIT.limit({ key: tenantKey(tenant, "user", tenant.userId) });
   if (!success) {

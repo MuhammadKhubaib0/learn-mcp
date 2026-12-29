@@ -5,6 +5,15 @@ import { parseEnv } from "node:util";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+// Which env file the tests take their database from: .dev.vars (Neon's dev
+// branch) by default. scripts/test-with.ts sets STOCKROOM_TEST_VARS to
+// .dev.vars.staging before a release, or to "none" for the offline run. Any
+// other value is refused, so the tests can never be pointed at production.
+const VARS_FILE = process.env.STOCKROOM_TEST_VARS || ".dev.vars";
+if (![".dev.vars", ".dev.vars.staging", "none"].includes(VARS_FILE)) {
+  throw new Error(`vitest.config.ts: STOCKROOM_TEST_VARS may only be .dev.vars, .dev.vars.staging or none, not ${VARS_FILE}.`);
+}
+
 // The HYPERDRIVE binding, locally. Miniflare reads its connection string from
 // the PROCESS environment (CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>),
 // not from .dev.vars, and refuses to start without one. So copy just that one
@@ -13,12 +22,15 @@ import { defineConfig } from "vitest/config";
 // lets the tests start; the live tests see no real string and skip.
 const HYPERDRIVE_LOCAL = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
 const devVars = (() => {
+  if (VARS_FILE === "none") return {} as Record<string, string>;
   try {
-    return parseEnv(readFileSync(".dev.vars", "utf8"));
+    return parseEnv(readFileSync(VARS_FILE, "utf8"));
   } catch {
     return {} as Record<string, string>;
   }
 })();
+// .dev.vars.staging calls the connector's string CONNECTOR_DATABASE_URL.
+devVars[HYPERDRIVE_LOCAL] ||= devVars.CONNECTOR_DATABASE_URL ?? "";
 process.env[HYPERDRIVE_LOCAL] ||= devVars[HYPERDRIVE_LOCAL] || "postgres://not-configured:none@localhost:5432/none";
 
 // The database strings the live tests read from env. With cf (config: true) only

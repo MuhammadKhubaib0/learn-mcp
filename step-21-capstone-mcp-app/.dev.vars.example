@@ -13,5 +13,5 @@ BETTER_AUTH_URL=http://localhost:8787
 BETTER_AUTH_SECRET=replace-me
 REQUEST_STATE_SECRET=replace-me
 
-# .dev.vars.production (also git-ignored) holds only the production branch's
-# MIGRATION_DATABASE_URL, and CONNECTOR_DATABASE_URL once the script writes it.
+# .dev.vars.staging and .dev.vars.production (also git-ignored) each hold only their
+# own branch's MIGRATION_DATABASE_URL, and CONNECTOR_DATABASE_URL once the script writes it.

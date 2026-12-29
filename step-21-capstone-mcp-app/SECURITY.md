@@ -1,6 +1,6 @@
 # Stockroom Inventory: threat model
 
-This is the threat model for the server in this folder (`learn-mcp-step-21`), as it stands after README prompt 6: sign-in, companies, roles, products, suppliers, stock, purchase orders, four screens, two skills, four starter prompts and two resources. Each later prompt adds its own risks and tests here.
+This is the threat model for the server in this folder (`learn-mcp-step-21`), and its staging copy, as it stands after the first part of README prompt 7: sign-in, companies, roles, products, suppliers, stock, purchase orders, four screens, two skills, four starter prompts and two resources. Each later prompt adds its own risks and tests here.
 
 The risk numbers (R1 to R14) are the ones step 16 gave them, because code comments use them. R7 (webhooks), R8 (background jobs) and R14 (handles for reports and imports) don't apply: this product has none of those.
 
@@ -24,6 +24,7 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 | Open invitation links | The manager's chat; only a hash in D1 | A link lets someone into a company. |
 | Secrets | Worker secrets, Hyperdrive, git-ignored files | Each unlocks something by itself. |
 | The audit log | Neon | It answers "who did what". |
+| The deploy token | GitHub environment secrets | It can replace the server's code. |
 | The free quotas | Cloudflare, Neon | Using them up takes the server offline. |
 
 ## 3. Who might attack
@@ -50,11 +51,12 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 | **R9. Bad or oversized input** | Every field has a limit, and unknown fields are refused. Names are one line, up to 80 characters, with no invisible marks. | `inputs.test.ts`, `names.test.ts` |
 | **R10. Markup in a name runs in a screen** | Screens are React, and the build refuses raw HTML. They load nothing from other sites. | `widget-helpers.test.ts` draws every screen with a hostile name; `widgets.test.ts` |
 | **R11. Floods** (A9) | 60 tool calls a minute per person. Per network address: 10 sign-ins, sign-ups or invitation uses a minute, and 5 app registrations. | `limits.test.ts` |
-| **R12. A secret leaks** (A8) | Secrets live only in Worker secrets, Hyperdrive and git-ignored files. Logs hold IDs only. | `secrets.test.ts`, `logs.test.ts` |
+| **R12. A secret leaks** (A8) | Secrets live only in Worker secrets, Hyperdrive, GitHub environment secrets and git-ignored files. GitHub holds one Cloudflare token, limited to one account, and no database string or Worker secret. Only a push to `main` reaches it, and production's copy waits for my approval. Logs hold IDs only. | `secrets.test.ts`, `logs.test.ts`. The GitHub settings are checked by hand (`RELEASE.md`) |
 | **R13. Nobody can say who did it** | One audit row per tool call and per accepted invitation: IDs, action, outcome and time. The app can't change a row, or delete one younger than 90 days. | `audit.test.ts` |
 | **R15. An invitation link reaches the wrong person** (new) | The link works once, for 24 hours, for one email, and only while the manager who made it is still a manager. A new link cancels the old one. The secret is after the `#`, and only its hash is stored. Better Auth's own invitation and member endpoints are off. | `company-admin.test.ts`, `security.test.ts` |
 | **R16. Staff do a manager's work** (A3) (new) | Approving, correcting stock and changing products, suppliers, prices or settings check the role inside the tool. Staff can cancel only their own waiting orders. For staff, the total stock value isn't even read. | `orders.test.ts`, `stock.test.ts`, `products.test.ts`, `widgets.test.ts` |
 | **R17. Stock or orders become wrong** (new) | Repeated requests are saved once, and the reorder form always sends the server's one key. Rows are locked, so two people can't take the last box or approve twice. Movements and order lines can't be changed or deleted, because the database role has no right to. | `stock.test.ts`, `orders.test.ts`, `connector-role.test.ts` |
+| **R18. A test or a mistake on staging reaches production** (new) | Each environment has its own Worker, D1 database, Neon branch, Hyperdrive, secrets, database passwords and rate limits. A deploy that doesn't name its environment stops. A sign-in for one address isn't valid at the other. The tests refuse production's settings file. | `environments.test.ts`; `tokens.test.ts` (a token for another address) |
 
 ## 5. Known limits
 
@@ -69,11 +71,12 @@ Sources: the [MCP security best practices](https://modelcontextprotocol.io/docs/
 
 ## 6. Changing a secret
 
-You run these yourself, in your own terminal.
+You run these yourself, in your own terminal, once for each environment: `--mode staging` with the Worker `learn-mcp-step-21-staging`, or `--mode production` with `learn-mcp-step-21`. Staging and production never share a value.
 
 | Secret | Steps | What breaks meanwhile | Roll back |
 | --- | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | Better Auth 1.7 supports **versioned secrets**: set `BETTER_AUTH_SECRETS=2:<new>,1:<old>` (newest first) as a Worker secret and **keep `BETTER_AUTH_SECRET` set to the old value**, deploy, then after the longest session lifetime drop version 1. **Checked in the code** (`better-auth/dist/crypto`): new data is encrypted with the newest version; data in the versioned format is decrypted by its own version; and the `jwt()` plugin's private signing key, which was encrypted **before** versioning, is decrypted with the legacy `BETTER_AUTH_SECRET`. That's why the old value must stay set. Better Auth's docs don't cover the signing key; the code does. | With both set: nothing. Replacing the secret outright would end every session and leave the token-signing key unreadable ("Failed to decrypt private key"), so no new tokens could be issued. | Remove `BETTER_AUTH_SECRETS`, keeping `BETTER_AUTH_SECRET` as it was. |
-| `REQUEST_STATE_SECRET` | `cf workers secrets update REQUEST_STATE_SECRET --profile step20` | Confirmations from the last 5 minutes fail; the person asks again. | Set the old value again. |
-| `stockroom_app` password (production) | `npm run db:connector:production`, then update the Hyperdrive config with the new password. | New database connections fail between the two steps. Do it at a quiet time. | Run both steps again. |
+| `REQUEST_STATE_SECRET` | `npx.cmd cf workers secrets update REQUEST_STATE_SECRET --worker <Worker> --mode <environment> --profile step20` | Confirmations from the last 5 minutes fail; the person asks again. | Set the old value again. |
+| `stockroom_app` password | `npm run db:connector:production` (or `:staging`), then update the Hyperdrive config with the new password. | New database connections fail between the two steps. Do it at a quiet time. | Run both steps again. |
 | `neondb_owner` password | Reset it in the Neon console, then paste the new string into the git-ignored file. | Only the local scripts. | n/a |
+| `CLOUDFLARE_API_TOKEN` (GitHub) | Make a new token with the same permissions, paste it into both GitHub environments, then delete the old one in Cloudflare. | Nothing on the live server. CI can't deploy until both are replaced. | Make another token. |

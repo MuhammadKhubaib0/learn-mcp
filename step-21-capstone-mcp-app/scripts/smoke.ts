@@ -1,6 +1,7 @@
 // Smoke test for a DEPLOYED environment (README prompt 7). Runs on your
 // computer or in CI, after a deploy, with Node:
-//   npm run smoke
+//   npm run smoke:staging
+//   npm run smoke:production
 //   node scripts/smoke.ts --base https://<worker>.<subdomain>.workers.dev
 //
 // Plan (why it looks like this):
@@ -11,7 +12,7 @@
 //      environment's metadata (a wrong BETTER_AUTH_URL would point elsewhere);
 //    - the protected-resource metadata names THIS environment's /mcp as the
 //      resource and its own /api/auth as the authorization server, so a token
-//      for another step can never be presented to this one;
+//      for staging can never be presented to production;
 //    - scopes_supported lists the three Stockroom scopes the scope gate needs.
 // 3. A short retry: a just-deployed version can take a few seconds to reach
 //    every location. Any check still failing after that fails the run (exit 1).

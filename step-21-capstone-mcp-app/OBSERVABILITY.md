@@ -1,6 +1,6 @@
 # Observability: where to look when something breaks
 
-This is the support guide for `learn-mcp-step-21`, once it is deployed. It says what the server writes, where to find it, and what to check first for the failures we have actually seen.
+This is the support guide for `learn-mcp-step-21` and its staging copy, `learn-mcp-step-21-staging`, once they are deployed. Each has its own logs, so check that you opened the right Worker. It says what the server writes, where to find it, and what to check first for the failures we have actually seen.
 
 **The one rule for everything the server writes:** IDs, the tool, outcomes, counts and durations only. Never tool arguments, names, emails, SQL values, secrets or the text of an error that could quote them. `test/logs.test.ts` checks this on every run.
 
@@ -55,7 +55,7 @@ This is the support guide for `learn-mcp-step-21`, once it is deployed. It says 
 | `database_error`, `storage_error`, `tool_threw` | Something failed in Neon, in D1 or in our code: the error's class and code, never its values. |
 | `audit_write_failed` | An audit row was lost. |
 | `auth_rate_limited` | One network address went over the sign-in limits. |
-| `company_read` | A resource or the company's notes skill was read: `what`, the IDs, `outcome`, `errorType` and `ms`. |
+| `company_read` | A resource or the company's notes skill was read: `what`, the IDs, `outcome`, `errorType`, `traceId` and `ms`. `test/logs.test.ts` checks its fields. |
 | `scope_missing`, `mcp_body_too_large` | A call was refused before it reached a tool. |
 
 ### 3. Traces and custom spans

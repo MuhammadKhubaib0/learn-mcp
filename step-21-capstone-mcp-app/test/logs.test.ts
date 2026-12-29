@@ -12,7 +12,11 @@
 // update moves the handler map it wraps, this test fails.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asUser, callTool } from "./mcp-client";
+import { KARACHI_TRADERS } from "../db/seed/sample-companies";
+import { PRODUCTS_URI } from "../src/resources";
+import { live, newCompany } from "./company";
+import { LIVE_RETRY } from "./live-retry";
+import { asUser, callTool, modernCall } from "./mcp-client";
 import { signUpAndConnect } from "./oauth";
 
 const TOOL_CALL_FIELDS = ["clientId", "errorType", "event", "ms", "orgId", "outcome", "requestId", "tool", "traceId", "userId"];
@@ -56,5 +60,21 @@ describe("log lines", () => {
     }
     const all = lines.join("\n");
     expect([PERSON, me.email, TYPED, "unexpected_field"].filter((s) => all.includes(s))).toEqual([]);
+  });
+});
+
+describe.skipIf(!live)("log lines for reads that aren't tool calls (live)", { timeout: 120_000, retry: LIVE_RETRY }, () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a resource read writes one company_read line with exactly the agreed fields and none of the data", async () => {
+    const c = await newCompany("Log Traders", KARACHI_TRADERS);
+    const { lines, json: parsed } = captureLines();
+    const answer = JSON.stringify(await asUser(c.staff.accessToken, () => modernCall(1, "resources/read", { uri: PRODUCTS_URI })));
+    expect(answer).toContain("Basmati Rice");
+    const reads = parsed().filter((v) => v.event === "company_read");
+    expect(reads).toHaveLength(1);
+    expect(Object.keys(reads[0]!).sort()).toEqual(["clientId", "errorType", "event", "ms", "orgId", "outcome", "requestId", "traceId", "userId", "what"]);
+    expect(reads[0]).toMatchObject({ orgId: c.staff.orgId, userId: c.staff.userId, outcome: "ok", errorType: null });
+    expect(["Basmati", "RICE-5", "chawal", c.staff.email].filter((t) => lines.join("\n").includes(t))).toEqual([]);
   });
 });

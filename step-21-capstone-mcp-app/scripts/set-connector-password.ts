@@ -5,6 +5,7 @@
 //        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE (cf dev and tests)
 //   npm run db:connector:production  -> production branch: .dev.vars.production
 //        gets CONNECTOR_DATABASE_URL (for the Hyperdrive config)
+//   npm run db:connector:staging     -> staging branch: .dev.vars.staging, the same key
 //
 // Plan (why it looks like this):
 // 1. The password never appears anywhere you can see it: not on screen, not in
