@@ -10,7 +10,7 @@
 import { useRef, useState } from "react";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { type Brief, type MadeOrder, type ReorderGroup, type ReorderLine, type Review, money, orderArguments, orderTotal, packsProblem, startPacks } from "../shared/inventory";
-import { type Column, DataTable, Heading } from "../shared/library";
+import { type Column, DataTable, Heading, Product } from "../shared/library";
 import { OrderDetails } from "../shared/order";
 
 export function ReorderForm({ app, review: r }: { app: App | null; review: Review }) {
@@ -80,7 +80,7 @@ function SupplierOrder({ app, group: g, currency }: { app: App | null; group: Re
   }
 
   const columns: Column<ReorderLine>[] = [
-    { key: "product", header: "Product", cell: (l) => <>{l.name} <span className="muted mono">{l.code}</span></> },
+    { key: "product", header: "Product", cell: (l) => <Product {...l} /> },
     // The packs come right after the name, so a phone shows them without scrolling.
     {
       key: "packs", header: "Packs", num: true, className: "nowrap",
@@ -105,13 +105,13 @@ function SupplierOrder({ app, group: g, currency }: { app: App | null; group: Re
     <section aria-label={`Order from ${g.supplier}`} className="card">
       <Heading title={g.supplier} note={`Delivers in ${g.delivery_days} day${g.delivery_days === 1 ? "" : "s"}. Smallest order: ${money(g.min_order, currency)}.`} />
       <DataTable columns={columns} rows={g.lines} rowKey={(l) => l.code} />
-      <p>Total: <strong>{money(total, currency)}</strong></p>
       {problem ? <p className="error" role="alert">{problem}</p> : total < g.min_order && <p className="warning">Below this supplier's smallest order. You can still save it.</p>}
-      <p className="actions">
+      <div className="checkout">
+        <p>Total: <strong className="big">{money(total, currency)}</strong></p>
         <button type="button" className="primary" onClick={() => void send()} disabled={!app || problem !== null || sending}>
           {sending ? "Saving…" : state.status === "failed" ? "Try again" : "Make this order"}
         </button>
-      </p>
+      </div>
       <p className="muted small">A manager approves it next. The server uses the saved prices.</p>
       {state.status === "failed" && <p className="error" role="alert">{state.message}</p>}
     </section>

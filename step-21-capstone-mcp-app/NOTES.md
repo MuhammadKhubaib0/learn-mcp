@@ -290,6 +290,8 @@ Each description opens with its own screen, gives example requests that no other
 
 **Looked at in the local preview** (`npm run dev:widgets`), with invented data: all four screens, light and dark, a double click (one call sent), the next page, and the form at phone width.
 
+**Visual pass (29 December):** only the look changed. One accent colour and four text sizes in `widgets/shared`, a width limit of 760 px, number tiles, filled status labels and small bars. Colour is never the only sign: every label keeps its words, and a product that isn't counted gets no bar, because an empty bar would look like zero. I calculated the contrast of our own colours: text is at least 4.5:1 in light and dark. Text colours that the app sends are its own. On a phone each table row becomes a small block, so nothing scrolls sideways at 375 px.
+
 **Not tried yet:** the screens in Claude or ChatGPT, and whether the model picks the right one. That needs a deploy and the 25 prompts of README prompt 7.
 
 **Checks:** the typecheck, the build and the architecture check pass. All 30 test files pass on my laptop on 29 December, one file at a time, with the database tests on `dev`. `cross-tenant` test 3 failed first, because it expected no resources at all. It now expects exactly the four screens, and still refuses every guessed address.

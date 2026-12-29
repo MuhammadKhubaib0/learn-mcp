@@ -3,7 +3,7 @@
 // Who sees the stock value is decided by the SERVER: for staff the tool sends
 // stock_value: null, so there is nothing here to hide.
 import { type Dashboard, money } from "../shared/inventory";
-import { BarChart, DataTable, Heading, KpiCards } from "../shared/library";
+import { BarChart, DataTable, Heading, KpiCards, Product } from "../shared/library";
 
 export function StockDashboard({ data: d }: { data: Dashboard }) {
   const v = d.stock_value;
@@ -16,9 +16,9 @@ export function StockDashboard({ data: d }: { data: Dashboard }) {
     <section aria-label="Stock at a glance">
       <Heading title="Stock at a glance" note={`${d.products} product${d.products === 1 ? "" : "s"}`} />
       <KpiCards items={[
-        { label: "Low", value: d.out ? `${d.low} (${d.out} with none left)` : String(d.low) },
+        { label: "Low", value: String(d.low), detail: d.out ? `(${d.out} with none left)` : undefined, attention: d.low > 0 },
         { label: "Not counted yet", value: String(d.not_counted) },
-        { label: "Orders waiting for approval", value: String(d.orders_waiting) },
+        { label: "Orders waiting for approval", value: String(d.orders_waiting), attention: d.orders_waiting > 0 },
         { label: "Orders on the way", value: String(d.orders_on_the_way) },
         // Nothing counted: there is no value to show yet, and 0 would be wrong.
         ...(v ? [{ label: "Stock value", value: d.not_counted === d.products ? "Not known yet" : money(v.total, v.currency) }] : []),
@@ -28,7 +28,7 @@ export function StockDashboard({ data: d }: { data: Dashboard }) {
           <h2 className="part">Lowest products</h2>
           <DataTable
             columns={[
-              { key: "product", header: "Product", cell: (p) => <>{p.name} <span className="muted mono">{p.code}</span></> },
+              { key: "product", header: "Product", cell: (p) => <Product {...p} /> },
               { key: "stock", header: "Stock", num: true, cell: (p) => `${p.stock} ${p.unit}` },
               { key: "reorder", header: "Reorder at", num: true, cell: (p) => p.reorder_level },
             ]}

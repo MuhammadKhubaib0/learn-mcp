@@ -1,45 +1,82 @@
-/* The shared parts' look (library.tsx). One blue for bars, a light and a
-   dark one, each checked against its own surface. Text stays in the host's text
-   colours. */
-:root {
-  --sr-accent: #257de0;
-}
-:root[data-theme="dark"] {
-  --sr-accent: #338ced;
-}
+/* The shared parts' look (library.tsx). Four type sizes: 12px for labels and
+   codes, 14px for text, 17px for titles, 22px for the numbers that matter. One
+   accent colour, for the main button and the bars. */
 .title {
-  font-size: 1.05em;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
   margin: 0;
 }
 .note {
-  margin: 2px 0 10px;
+  margin: 2px 0 12px;
 }
 .small {
-  font-size: 0.9em;
-  margin: 0 0 8px;
+  font-size: 12px;
+}
+.part {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 6px;
+}
+.plain {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
 }
 .actions {
-  margin: 8px 0 0;
   text-align: right;
 }
-/* KPI cards */
-.tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 0 0 12px;
-}
-.tiles dt {
-  color: var(--color-text-secondary, var(--sr-muted));
-  font-size: 0.9em;
-}
-.tiles dd {
-  margin: 0;
-  font-size: 1.25em;
+.big {
+  font-size: 22px;
+  line-height: 1.25;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* Bar chart */
+/* A product: its name, with the code small below it */
+.product {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.product .mono {
+  display: block;
+  font-weight: 400;
+}
+/* KPI tiles. The ones that need action have an amber fill and a thick edge. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-secondary, var(--sr-border));
+  border-radius: 12px;
+}
+.tile dt {
+  font-size: 12px;
+  color: var(--color-text-secondary, var(--sr-muted));
+}
+.tile dd {
+  margin: 0;
+}
+.tile .detail {
+  font-size: 12px;
+  font-weight: 400;
+}
+.tile.attention {
+  background: var(--sr-amber);
+  border-color: var(--sr-amber-edge);
+  border-left-width: 5px;
+}
+.tile.attention,
+.tile.attention dt {
+  color: var(--sr-on-amber);
+}
+/* Bar chart, and the small meter in a table cell */
 .bars {
   list-style: none;
   margin: 0;
@@ -49,17 +86,15 @@
   display: grid;
   grid-template-columns: minmax(80px, 34%) 1fr auto;
   align-items: center;
-  gap: 8px;
-  padding: 3px 4px;
+  gap: 12px;
+  padding: 5px 0;
   border-radius: 4px;
 }
-.bar:hover,
-.bar:focus-visible {
+.bar:hover {
   background: var(--color-background-secondary, var(--sr-surface));
-  outline: none;
 }
 .bar:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-border-focus, var(--sr-focus));
+  outline: 2px solid var(--sr-accent);
 }
 .label {
   overflow: hidden;
@@ -68,87 +103,146 @@
 }
 .track {
   display: block;
-  height: 16px;
+  height: 12px;
 }
-/* Grows from the baseline on the left: square there, 4px rounded at the end. */
 .fill {
   display: block;
   height: 100%;
   background: var(--sr-accent);
   border-radius: 0 4px 4px 0;
 }
+.meter {
+  display: block;
+  width: 88px;
+  height: 6px;
+  margin: 5px 0 0 auto;
+  border-radius: 3px;
+  background: var(--sr-track);
+  overflow: hidden;
+}
 .value {
   font-variant-numeric: tabular-nums;
 }
 .hover {
-  min-height: 1.45em;
-  margin: 8px 0 0;
+  min-height: 1.5em;
+  margin: 6px 0 12px;
+}
+/* Status labels: always words, never colour alone. */
+.badge {
+  display: inline-block;
+  border: 1px solid transparent; /* shows in Windows high contrast */
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge.out {
+  background: var(--sr-red);
+  color: var(--sr-on-red);
+}
+.badge.low,
+.badge.waiting {
+  background: var(--sr-amber);
+  color: var(--sr-on-amber);
+}
+.badge.ok,
+.badge.approved {
+  background: var(--sr-green);
+  color: var(--sr-on-green);
+}
+.badge.not_counted,
+.badge.cancelled,
+.uncounted {
+  color: var(--color-text-secondary, var(--sr-muted));
+}
+.badge.not_counted {
+  border: 1px dashed currentcolor;
+}
+.badge.cancelled {
+  border-color: currentcolor;
+}
+.uncounted {
+  font-style: italic;
+}
+/* The reorder form's foot: the total on one side, the button on the other */
+.checkout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border-secondary, var(--sr-border));
+}
+.checkout p,
+.receipt-total {
+  margin: 0;
+}
+.checkout .big {
+  display: block;
+}
+/* The purchase order, as a receipt: narrow on its own, as wide as the other
+   cards when it stands among them in the reorder form. */
+.receipt:only-child {
+  max-width: 640px;
+  box-sizing: border-box;
+  margin-inline: auto;
+}
+.receipt-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.receipt .scroll,
+.receipt-total {
+  border-top: 1px dashed var(--sr-control);
+}
+.receipt .scroll {
+  margin: 0;
+  padding-top: 6px;
+}
+.receipt-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.typed {
+  overflow-wrap: anywhere;
+}
+.hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 560px) {
+  .meter {
+    margin-left: 0;
+    width: 100%;
+    max-width: 88px;
+  }
+  .checkout .primary {
+    width: 100%;
+  }
+  .checkout p {
+    flex: 1 1 100%;
+  }
+  .tiles {
+    gap: 8px;
+  }
 }
 /* Windows high contrast: bars keep a visible edge. */
 @media (forced-colors: active) {
   .fill {
     background: CanvasText;
   }
-}
-/* Form fields */
-select,
-input {
-  font: inherit;
-  color: inherit;
-  background: var(--color-background-primary, transparent);
-  border: 1px solid var(--color-border-primary, var(--sr-border));
-  border-radius: 6px;
-  padding: 5px 8px;
-  max-width: 100%;
-}
-input[type="number"] {
-  width: 4em;
-  text-align: right;
-}
-select:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--color-border-focus, var(--sr-focus));
-  outline-offset: 1px;
-}
-/* Stock states: always words, never colour alone. */
-.badge {
-  border: 1px solid currentcolor;
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 0.9em;
-}
-.badge.low,
-.badge.out,
-.warning {
-  color: var(--color-text-warning, var(--sr-warning));
-}
-.badge.out {
-  font-weight: 600;
-}
-.badge.ok,
-.badge.not_counted,
-.uncounted {
-  color: var(--color-text-secondary, var(--sr-muted));
-}
-.badge.not_counted {
-  border-style: dashed;
-}
-.uncounted {
-  font-style: italic;
-}
-/* Parts of a screen, and the form's button */
-.part {
-  font-size: 1em;
-  margin: 14px 0 4px;
-}
-.plain {
-  margin: 0;
-  padding-left: 1.2em;
-}
-.card {
-  margin: 0 0 12px;
-}
-button.primary {
-  font-weight: 600;
-  border-color: var(--color-border-focus, var(--sr-focus));
+  .meter {
+    border: 1px solid CanvasText;
+  }
 }

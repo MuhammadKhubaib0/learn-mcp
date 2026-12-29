@@ -6,11 +6,12 @@
 import { useState } from "react";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { type StockPage, type StockRow, STATUS_TEXT, stockText } from "../shared/inventory";
-import { type Column, DataTable, Heading } from "../shared/library";
+import { type Column, DataTable, Heading, Meter, Product } from "../shared/library";
 
+// No bar for a product that isn't counted: an empty one would look like zero.
 const COLUMNS: Column<StockRow>[] = [
-  { key: "product", header: "Product", cell: (p) => <>{p.name} <span className="muted mono">{p.code}</span></> },
-  { key: "stock", header: "Stock", num: true, cell: (p) => <span className={p.stock === null ? "uncounted" : undefined}>{stockText(p)}</span> },
+  { key: "product", header: "Product", cell: (p) => <Product {...p} /> },
+  { key: "stock", header: "Stock", num: true, cell: (p) => p.stock === null ? <span className="uncounted">{stockText(p)}</span> : <>{stockText(p)}<Meter value={p.stock} max={p.target_level} /></> },
   { key: "status", header: "Status", className: "nowrap", cell: (p) => <span className={`badge ${p.status}`}>{STATUS_TEXT[p.status]}</span> },
   { key: "coming", header: "On order", num: true, cell: (p) => p.on_order },
   { key: "reorder", header: "Reorder at", num: true, cell: (p) => p.reorder_level },

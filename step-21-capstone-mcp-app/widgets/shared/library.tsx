@@ -6,6 +6,8 @@
 //   KpiCards  a row of headline numbers
 //   DataTable a table from columns and rows
 //   BarChart  horizontal bars, one series
+//   Meter     a small bar in a cell, always beside its numbers
+//   Product   a product's name with its code below
 //
 // Consistent props: `label` is always the name a screen reader gets, and the
 // data comes in as `items`, `rows` or `bars`, already formatted or typed.
@@ -25,6 +27,8 @@ import "./library.css";
 export interface Kpi {
   label: string;
   value: string; // already formatted; may hold UNTRUSTED text: render as text only
+  detail?: string; // small words after the number
+  attention?: boolean; // needs someone to act
 }
 
 export interface Bar {
@@ -61,18 +65,28 @@ export function KpiCards({ items }: { items: Kpi[] }) {
   return (
     <dl className="tiles">
       {items.map((k) => (
-        <div key={k.label}>
+        <div key={k.label} className={k.attention ? "tile attention" : "tile"}>
           <dt>{k.label}</dt>
-          <dd>{k.value}</dd>
+          <dd className="big">{k.value}{k.detail && <span className="detail"> {k.detail}</span>}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
+/** How far `value` is towards `max`. Decoration: the numbers stand beside it. */
+export function Meter({ value, max }: { value: number; max: number }) {
+  return <span className="meter" aria-hidden="true"><span className="fill" style={{ width: `${Math.min(100, (value / Math.max(max, 1)) * 100)}%` }} /></span>;
+}
+
+/** The name is UNTRUSTED text: rendered as text only. */
+export function Product({ name, code }: { name: string; code: string }) {
+  return <span className="product">{name} <span className="muted mono">{code}</span></span>;
+}
+
 export interface Column<Row> {
   key: string;
-  header: ReactNode;
+  header: string; // also shown above the value on a phone
   cell: (row: Row, index: number) => ReactNode;
   num?: boolean; // right-aligned
   className?: string; // extra classes for the body cells ("mono", "nowrap")
@@ -80,21 +94,23 @@ export interface Column<Row> {
 
 export function DataTable<Row>({ columns, rows, rowKey }: { columns: Column<Row>[]; rows: Row[]; rowKey: (row: Row, index: number) => Key }) {
   const cellClass = (c: Column<Row>) => [c.num && "num", c.className].filter(Boolean).join(" ") || undefined;
+  // The roles repeat what the tags say, because the phone layout (base.css)
+  // changes their display, and some browsers then stop calling it a table.
   return (
     <div className="scroll">
-      <table>
-        <thead>
-          <tr>
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={c.num ? "num" : undefined}>{c.header}</th>
+              <th key={c.key} role="columnheader" scope="col" className={c.num ? "num" : undefined}>{c.header}</th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row, i) => (
-            <tr key={rowKey(row, i)}>
+            <tr key={rowKey(row, i)} role="row">
               {columns.map((c) => (
-                <td key={c.key} className={cellClass(c)}>{c.cell(row, i)}</td>
+                <td key={c.key} role="cell" data-label={c.header} className={cellClass(c)}>{c.cell(row, i)}</td>
               ))}
             </tr>
           ))}
