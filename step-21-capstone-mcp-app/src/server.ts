@@ -48,6 +48,7 @@ import type { Plan } from "./plans";
 import { planProduct, productPrices, readProduct, saveProduct } from "./products";
 import { SUPPLIERS_PAGE, listSuppliers, planPrice, planSupplier, savePrice, saveSupplier } from "./suppliers";
 import { findProduct } from "./matching";
+import { dayOf, localTime, minuteOf } from "./dates";
 import { money, planSettings, readSettings, saveSettings } from "./settings";
 import { REVIEW_LIMIT, STOCK_PAGE, type StockRow, correctStock, dashboard, listStock, planCorrection, recentMovements, recordMovement, reviewReorders, stockOf, stockValue } from "./stock";
 import { MAX_ORDER_LINES, NotYours, ORDERS_PAGE, type Order, createOrder, decide, listOrders, orderLabel, orderNumber, orderText, planDecision, readOrder } from "./purchase-orders";
@@ -319,7 +320,7 @@ const briefShape = { code: z.string(), name: z.string(), unit: z.string() };
 const orderShape = {
   number: z.string(), supplier: z.string(), status: z.enum(["waiting", "approved", "cancelled"]), note: z.string().nullable(), currency: z.string(),
   total: z.number(), min_order: z.number().describe("The supplier's smallest order, in money."), below_min_order: z.boolean(),
-  created_by: z.string(), created_at: z.string().describe("ISO 8601, UTC."), decided_by: z.string().nullable(), decided_at: z.string().nullable(),
+  created_by: z.string(), created_at: z.string().describe("On the company's clock, with its offset from UTC."), decided_by: z.string().nullable(), decided_at: z.string().nullable(),
   lines: z.array(z.object({
     ...briefShape, quantity: z.number().describe("In units."), packs: z.number(), pack_size: z.number(), pack_price: z.number(), line_total: z.number(),
     received: z.number().describe("Units received so far."),
@@ -327,6 +328,15 @@ const orderShape = {
 };
 
 const stockText = (p: Pick<StockRow, "stock" | "unit">) => (p.stock === null ? "not counted yet" : `${p.stock} ${p.unit}`);
+
+/**
+ * The company's time zone, for the tools about people, which otherwise need only D1.
+ * If Neon can't answer they still work, in UTC, and say so.
+ */
+async function companyTimeZone(tool: string, tenant: TenantContext): Promise<string> {
+  const found = await fromDatabase(tool, tenant, "read", async (q, t) => (await readSettings(q, t.orgId)).time_zone);
+  return found.ok ? found.value : "UTC";
+}
 
 /** An order with people's names instead of their IDs. */
 async function withNames(o: Order): Promise<Order> {
@@ -337,7 +347,7 @@ async function withNames(o: Order): Promise<Order> {
 function orderSummaryText(o: Order): string {
   const lines = o.lines.map((l) => `- ${l.code} ${l.name}: ${l.quantity} ${l.unit} (${l.packs} × pack of ${l.pack_size}), ${money(l.line_total, o.currency)}${o.status === "approved" ? `, received ${l.received}` : ""}`);
   return [
-    `${o.number} to ${o.supplier}: ${o.status}. Made by ${o.created_by} on ${o.created_at.slice(0, 10)}.${o.decided_by ? ` ${o.status === "approved" ? "Approved" : "Cancelled"} by ${o.decided_by}.` : ""}`,
+    `${o.number} to ${o.supplier}: ${o.status}. Made by ${o.created_by} on ${dayOf(o.created_at)}.${o.decided_by ? ` ${o.status === "approved" ? "Approved" : "Cancelled"} by ${o.decided_by}.` : ""}`,
     ...lines, `Total: ${money(o.total, o.currency)}.`,
     ...(o.below_min_order ? [`Warning: this is below the supplier's smallest order of ${money(o.min_order, o.currency)}.`] : []),
     ...(o.note ? [`Note: "${o.note}"`] : []),
@@ -348,7 +358,7 @@ export function createServer(): McpServer {
   const server = new McpServer({
     // The name clients show for this server.
     name: "learn-mcp-step-21",
-    version: "0.19.0",
+    version: "0.19.1",
   }, {
     instructions: SERVER_INSTRUCTIONS,
     // A confirmation's requestState is checked (HMAC, expiry, and the company,
@@ -408,7 +418,7 @@ export function createServer(): McpServer {
           name: z.string().describe("The member's name."),
           email: z.string().describe("The member's email."),
           role: z.string().describe("Their role in the company: manager or staff."),
-          joinedAt: z.string().describe("When they joined the company, ISO 8601 in UTC."),
+          joinedAt: z.string().describe("When they joined, on the company's clock, with its offset from UTC."),
         })),
         truncated: z.boolean().describe(`True when the company has more than ${MEMBERS_LIMIT} members and only the first ${MEMBERS_LIMIT} are shown.`),
       }),
@@ -416,19 +426,20 @@ export function createServer(): McpServer {
     },
     withTenant("list_company_members", async (_args, tenant) => {
       if (tenant.role !== "admin") return managerOnly("list the company's people");
+      const zone = await companyTimeZone("list_company_members", tenant);
       let page;
       try {
         const found = await listCompanyMembers(tenant.orgId);
-        page = { ...found, members: found.members.map((p) => ({ ...p, role: roleName(p.role) })) };
+        page = { ...found, members: found.members.map((p) => ({ ...p, role: roleName(p.role), joinedAt: localTime(p.joinedAt, zone) })) };
       } catch (error) {
         console.error(JSON.stringify({ event: "storage_error", tool: "list_company_members", ...logFields(tenant), ...safeErrorForLog(error) }));
         return withErrorType(toolError("The member list is not available right now. Nothing was listed. Try again in a minute."), errorTypeOf(error));
       }
-      const lines = page.members.map((m) => `- ${m.name} <${m.email}>, ${m.role}, joined ${m.joinedAt.slice(0, 10)} (${m.userId})`);
+      const lines = page.members.map((m) => `- ${m.name} <${m.email}>, ${m.role}, joined ${dayOf(m.joinedAt)} (${m.userId})`);
       const more = page.truncated ? `\nOnly the first ${MEMBERS_LIMIT} members are shown.` : "";
       return {
         structuredContent: page,
-        content: [{ type: "text" as const, text: `${page.members.length} member(s) in your company:\n${lines.join("\n")}${more}` }],
+        content: [{ type: "text" as const, text: `${page.members.length} member(s) in your company (dates in ${zone} time):\n${lines.join("\n")}${more}` }],
       };
     }),
   );
@@ -451,7 +462,7 @@ export function createServer(): McpServer {
         invitation: z.object({
           email: z.string(),
           role: z.enum(["staff", "manager"]),
-          expires_at: z.string().describe("ISO 8601, UTC."),
+          expires_at: z.string().describe("On the company's clock, with its offset from UTC."),
           accept_url: z.string().describe("The link the invitee opens to join. It holds a one-time secret: show it only to this user."),
           replaced: z.boolean().describe("True when this link cancelled an earlier open one for the same email."),
         }),
@@ -492,7 +503,9 @@ export function createServer(): McpServer {
       if (result.kind === "already_member") {
         return toolError(`${result.email} is already a member of your company. Nothing was changed.`);
       }
-      const { invitationId, secret, expiresAt } = result;
+      const { invitationId, secret } = result;
+      const zone = await companyTimeZone("invite_member", tenant);
+      const expiresAt = localTime(result.expiresAt, zone);
       // The ID and role only: never the email, the secret or the link.
       console.log(JSON.stringify({ event: "invitation_created", ...logFields(tenant), invitationId, role }));
       const accept_url = `${env.BETTER_AUTH_URL}/accept-invitation#${secret}`;
@@ -501,7 +514,7 @@ export function createServer(): McpServer {
         structuredContent: { invitation },
         content: [{
           type: "text" as const,
-          text: `Invited ${result.email} as ${role}, until ${expiresAt}.${invitation.replaced ? " Their earlier link no longer works." : ""} Stockroom sends no email: pass this link on yourself: ${accept_url}\nIt works once. They open it and sign in, or create an account, with exactly ${result.email}.`,
+          text: `Invited ${result.email} as ${role}, until ${minuteOf(expiresAt)} (${zone} time).${invitation.replaced ? " Their earlier link no longer works." : ""} Stockroom sends no email: pass this link on yourself: ${accept_url}\nIt works once. They open it and sign in, or create an account, with exactly ${result.email}.`,
         }],
       }, `${invitationId}:${role}`);
     }),
@@ -563,8 +576,8 @@ export function createServer(): McpServer {
         "It holds no arguments, results, names or emails. Kept 90 days. Only managers may use it; for staff it returns a \"not allowed\" error. " +
         "Filter by dates (at most 31 days at a time; the default is the last 7), tool, outcome, or only_mine for just your own calls. 50 rows a page: pass next_cursor to see older ones.",
       inputSchema: strictInput("get_audit_log", {
-        from: auditDate.optional().describe("The first day, YYYY-MM-DD (UTC). Default: 7 days before 'to'."),
-        to: auditDate.optional().describe("The last day, YYYY-MM-DD (UTC), included. Default: today."),
+        from: auditDate.optional().describe("The first day, YYYY-MM-DD, in the company's time zone. Default: 7 days before 'to'."),
+        to: auditDate.optional().describe("The last day, YYYY-MM-DD, in the company's time zone, included. Default: today."),
         tool: z.string().regex(/^[a-z_/]{1,64}$/, "tool is a tool name, such as remove_member.").optional()
           .describe("Only this tool, e.g. remove_member. accept_invitation shows who joined."),
         outcome: z.enum(AUDIT_OUTCOMES).optional().describe("Only calls that ended this way."),
@@ -584,11 +597,17 @@ export function createServer(): McpServer {
     },
     withTenant("get_audit_log", async ({ from, to, tool, outcome, only_mine, cursor }, tenant) => {
       if (tenant.role !== "admin") return managerOnly("see the company's audit log");
-      const end = to ?? new Date().toISOString().slice(0, 10);
-      const start = from ?? new Date(Date.parse(`${end}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
-      const days = (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000;
-      if (Number.isNaN(days) || days < 0) return toolError("'from' must be on or before 'to'. Nothing was read.");
-      if (days > 30) return toolError("Ask for at most 31 days at a time. Nothing was read.");
+      // The first of the 7 days that end on `last`, and what is wrong with a period.
+      const weekTo = (last: string) => new Date(Date.parse(`${last}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+      const problem = (first: string, last: string) => {
+        const days = (Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000;
+        if (Number.isNaN(days) || days < 0) return "'from' must be on or before 'to'. Nothing was read.";
+        return days > 30 ? "Ask for at most 31 days at a time. Nothing was read." : undefined;
+      };
+      if (to !== undefined) {
+        const wrong = problem(from ?? weekTo(to), to);
+        if (wrong) return toolError(wrong);
+      }
       let before: { at: string; id: string } | undefined;
       if (cursor) {
         try {
@@ -599,22 +618,29 @@ export function createServer(): McpServer {
           return toolError("That cursor isn't one this tool gave you. Leave it out to start from the newest entries.");
         }
       }
-      const toExclusive = new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString();
-      const result = await fromDatabase("get_audit_log", tenant, "read", (query, t) =>
-        readAudit(query, t.orgId, { from: `${start}T00:00:00Z`, to: toExclusive, action: tool, outcome, userId: only_mine ? t.userId : undefined }, 51, before));
+      const result = await fromDatabase("get_audit_log", tenant, "read", async (query, t) => {
+        const timeZone = (await readSettings(query, t.orgId)).time_zone;
+        const end = to ?? dayOf(localTime(new Date().toISOString(), timeZone));
+        const start = from ?? weekTo(end);
+        const wrong = problem(start, end);
+        if (wrong) throw new InputError(wrong);
+        const rows = await readAudit(query, t.orgId, { from: start, to: end, timeZone, action: tool, outcome, userId: only_mine ? t.userId : undefined }, 51, before);
+        return { rows, start, end, timeZone };
+      });
       if (!result.ok) return result.error;
-      const page = result.value.slice(0, 50);
+      const { rows, start, end, timeZone } = result.value;
+      const page = rows.slice(0, 50);
       const last = page.at(-1);
-      const next_cursor = result.value.length > 50 && last
+      const next_cursor = rows.length > 50 && last
         ? btoa(`${last.at}|${last.audit_id}`).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
         : null;
-      const entries = page.map(({ audit_id: _id, ...e }) => e);
-      const lines = entries.map((e) => `- ${e.at} ${e.action} ${e.outcome} (user ${e.user_id})`);
+      const entries = page.map(({ audit_id: _id, ...e }) => ({ ...e, at: localTime(e.at, timeZone) }));
+      const lines = entries.map((e) => `- ${minuteOf(e.at)} ${e.action} ${e.outcome} (user ${e.user_id})`);
       return {
         structuredContent: { from: start, to: end, entries, next_cursor },
         content: [{ type: "text" as const, text: entries.length === 0
           ? `No audit entries from ${start} to ${end} with these filters.`
-          : `${entries.length} audit entr${entries.length === 1 ? "y" : "ies"} from ${start} to ${end}, newest first:\n${lines.join("\n")}${next_cursor ? "\nMore: pass next_cursor." : ""}` }],
+          : `${entries.length} audit entr${entries.length === 1 ? "y" : "ies"} from ${start} to ${end} (${timeZone} time), newest first:\n${lines.join("\n")}${next_cursor ? "\nMore: pass next_cursor." : ""}` }],
       };
     }),
   );
@@ -633,7 +659,7 @@ export function createServer(): McpServer {
         suppliers: z.array(z.object({ supplier: z.string(), pack_size: z.number(), pack_price: z.number(), preferred: z.boolean(), delivery_days: z.number() })),
         movements: z.array(z.object({
           type: z.enum(["opening", "in", "out", "damaged", "correction"]), change: z.number().describe("Plus or minus, in units."),
-          order: z.string().nullable(), recorded_by: z.string(), recorded_at: z.string(),
+          order: z.string().nullable(), recorded_by: z.string(), recorded_at: z.string().describe("On the company's clock, with its offset from UTC."),
         })).describe("Newest first, at most 10."),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -644,14 +670,14 @@ export function createServer(): McpServer {
         return {
           stock: await stockOf(query, t.orgId, code), names: (await readProduct(query, t.orgId, code))!.other_names,
           suppliers: await productPrices(query, t.orgId, code), movements: await recentMovements(query, t.orgId, code),
-          currency: (await readSettings(query, t.orgId)).currency,
+          settings: await readSettings(query, t.orgId),
         };
       });
       if (!found.ok) return found.error;
-      const { stock: s, names, suppliers, currency } = found.value;
+      const { stock: s, names, suppliers, settings: { currency, time_zone } } = found.value;
       const person = await peopleNames(found.value.movements.map((m) => m.recorded_by));
       const movements = found.value.movements.map((m) => ({
-        type: m.type, change: m.change, order: m.order_number === null ? null : orderLabel(m.order_number), recorded_by: person(m.recorded_by), recorded_at: m.recorded_at,
+        type: m.type, change: m.change, order: m.order_number === null ? null : orderLabel(m.order_number), recorded_by: person(m.recorded_by), recorded_at: localTime(m.recorded_at, time_zone),
       }));
       return {
         structuredContent: { ...s, other_names: names, currency, suppliers, movements },
@@ -659,7 +685,7 @@ export function createServer(): McpServer {
           `${s.code} ${s.name}: ${stockText(s)}, ${s.on_order} on order. Reorder at ${s.reorder_level}, target ${s.target_level}.${names.length ? ` Also called: ${names.join(", ")}.` : ""}`,
           ...suppliers.map((p) => `- ${p.supplier}: pack of ${p.pack_size} for ${money(p.pack_price, currency)}, ${p.delivery_days} days${p.preferred ? " (preferred)" : ""}`),
           ...(movements.length ? ["Last movements:"] : []),
-          ...movements.map((m) => `- ${m.recorded_at.slice(0, 10)} ${m.type} ${m.change > 0 ? "+" : ""}${m.change}${m.order ? ` (${m.order})` : ""}, ${m.recorded_by}`),
+          ...movements.map((m) => `- ${dayOf(m.recorded_at)} ${m.type} ${m.change > 0 ? "+" : ""}${m.change}${m.order ? ` (${m.order})` : ""}, ${m.recorded_by}`),
         ].join("\n") }],
       };
     }),
@@ -882,7 +908,7 @@ export function createServer(): McpServer {
       const done = await fromDatabase("record_movement", tenant, "write", (query, t) =>
         recordMovement(query, t, { ...rest, order: purchase_order === undefined ? undefined : orderNumber(purchase_order) }));
       if (!done.ok) return done.error;
-      const { kind, movement: m, code, name, unit, stock, earlier, delivery } = done.value;
+      const { kind, movement: m, code, name, unit, stock, earlier, delivery, time_zone } = done.value;
       const other = kind === "look_alike" ? m : earlier;
       const who = other ? (await peopleNames([other.recorded_by]))(other.recorded_by) : "";
       if (kind === "look_alike") {
@@ -890,7 +916,7 @@ export function createServer(): McpServer {
         return withErrorType(toolError(`Nothing was saved: ${who} already recorded the same thing ${minutes === 0 ? "less than a minute" : `${minutes} minute(s)`} ago (${code} ${name}, ${m.type}, ${m.quantity} ${unit}). Ask the user: is this a second, separate one? If they say yes, call record_movement again with the same details and separate: true. If not, there is nothing to do. The stock is ${stock} ${unit}.`), "confirmation_needed");
       }
       const warnings = [
-        ...(earlier ? [`The same movement was already recorded earlier today, at ${earlier.recorded_at} (UTC), by ${who}. If this is the same one, a manager can correct the stock.`] : []),
+        ...(earlier ? [`The same movement was already recorded earlier today, at ${minuteOf(localTime(earlier.recorded_at, time_zone)).slice(11)}, by ${who}. If this is the same one, a manager can correct the stock.`] : []),
         ...(delivery && delivery.received > delivery.ordered ? [`More came in than ordered: ${delivery.received} received, ${delivery.ordered} ordered.`] : []),
       ];
       const order = delivery && m.order_number !== null ? { number: orderLabel(m.order_number), ...delivery } : null;
@@ -898,7 +924,7 @@ export function createServer(): McpServer {
         structuredContent: { result: kind === "saved" ? "saved" as const : "already_saved" as const, code, name, unit, type: m.type as "opening" | "in" | "out" | "damaged", quantity: m.quantity, stock, purchase_order: order, warnings },
         content: [{ type: "text" as const, text: [
           kind === "saved" ? `Saved: ${code} ${name}, ${m.type}, ${m.quantity} ${unit}. Stock now: ${stock} ${unit}.`
-            : `This request was already saved at ${m.recorded_at} (UTC), so nothing new was saved: ${code} ${name}, ${m.type}, ${m.quantity} ${unit}. Stock now: ${stock} ${unit}.`,
+            : `This request was already saved on ${minuteOf(localTime(m.recorded_at, time_zone))}, so nothing new was saved: ${code} ${name}, ${m.type}, ${m.quantity} ${unit}. Stock now: ${stock} ${unit}.`,
           ...(order ? [`${order.number}: ${order.received} of ${order.ordered} received.`] : []), ...warnings,
         ].join("\n") }],
       }, `${code}:${m.type}`);
@@ -1042,7 +1068,7 @@ export function createServer(): McpServer {
         currency: z.string(),
         orders: z.array(z.object({
           number: z.string(), supplier: z.string(), status: z.enum(["waiting", "approved", "cancelled"]), products: z.number(), total: z.number(),
-          fully_received: z.boolean(), created_by: z.string(), created_at: z.string(),
+          fully_received: z.boolean(), created_by: z.string(), created_at: z.string().describe("On the company's clock, with its offset from UTC."),
         })),
         next_cursor: z.string().nullable(),
       }),
@@ -1054,7 +1080,7 @@ export function createServer(): McpServer {
       const { currency, next_cursor } = found.value;
       const person = await peopleNames(found.value.orders.map((o) => o.created_by));
       const orders = found.value.orders.map((o) => ({ ...o, created_by: person(o.created_by) }));
-      const lines = orders.map((o) => `- ${o.number} to ${o.supplier}: ${o.status}${o.fully_received ? ", all received" : ""}, ${o.products} product(s), ${money(o.total, currency)}, by ${o.created_by} on ${o.created_at.slice(0, 10)}`);
+      const lines = orders.map((o) => `- ${o.number} to ${o.supplier}: ${o.status}${o.fully_received ? ", all received" : ""}, ${o.products} product(s), ${money(o.total, currency)}, by ${o.created_by} on ${dayOf(o.created_at)}`);
       return {
         structuredContent: { currency, orders, next_cursor },
         content: [{ type: "text" as const, text: orders.length === 0 ? "No purchase orders match." : `${lines.join("\n")}${next_cursor ? "\nMore: pass next_cursor." : ""}` }],

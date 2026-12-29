@@ -1,6 +1,6 @@
 {
   "name": "learn-mcp-step-21",
-  "version": "0.19.0",
+  "version": "0.19.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "pretest:staging": "npm run build",
     "test:staging": "node scripts/test-with.ts staging test/tenancy/cross-tenant.test.ts",
     "check:architecture": "bash scripts/check-architecture.sh",
+    "evals": "node scripts/eval-inventory.ts",
     "smoke:staging": "node scripts/smoke.ts --base https://learn-mcp-step-21-staging.khubaib-mcp.workers.dev",
     "smoke:production": "node scripts/smoke.ts --base https://learn-mcp-step-21.khubaib-mcp.workers.dev",
     "versions:staging": "cf workers deployments list --worker learn-mcp-step-21-staging --mode staging --profile step20",

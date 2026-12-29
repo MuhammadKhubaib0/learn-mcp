@@ -80,4 +80,11 @@ describe("the four screens", () => {
   it("7. money() writes amounts as the tools do", () => {
     expect([0, 12345.5, 10.456].map((n) => money(n, "PKR"))).toEqual(["PKR 0", "PKR 12,345.50", "PKR 10.46"]);
   });
+
+  it("an order made at 00:43 in Karachi shows that day, not the UTC day before", () => {
+    const card = words(draw(createElement(OrderDetails, { order: ORDER }))); // the fixture's time is 2026-12-29T19:43:00Z
+    expect(Date.parse(ORDER.created_at)).toBe(Date.parse("2026-12-29T19:43:00Z"));
+    expect(card).toContain("Made by Sample Staff on 2026-12-30");
+    expect(card).not.toContain("2026-12-29");
+  });
 });

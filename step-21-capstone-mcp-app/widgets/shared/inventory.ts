@@ -36,6 +36,7 @@ export interface Review {
 export interface Order {
   number: string; supplier: string; status: "waiting" | "approved" | "cancelled"; note: string | null; currency: string;
   total: number; min_order: number; below_min_order: boolean;
+  // The server sends times on the company's clock, so the first 10 characters are the company's date.
   created_by: string; created_at: string; decided_by: string | null; decided_at: string | null;
   lines: Array<Brief & { quantity: number; packs: number; pack_size: number; pack_price: number; line_total: number; received: number }>;
 }

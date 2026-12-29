@@ -4,6 +4,7 @@
 
 import type { HasTenant, Role } from "./tenant";
 import type { Query } from "./db";
+import { localTime } from "./dates";
 import { InputError } from "./errors";
 import { findProduct, findSupplier, goodNote } from "./matching";
 import { type Plan, mustBeUnchanged, oneAtATime } from "./plans";
@@ -22,6 +23,7 @@ export type OrderLine = {
 };
 export type Order = {
   number: string; supplier: string; status: OrderStatus; note: string | null; currency: string; total: number; min_order: number; below_min_order: boolean;
+  /** Times are on the company's clock (dates.ts). */
   created_by: string; created_at: string; decided_by: string | null; decided_at: string | null; lines: OrderLine[];
 };
 
@@ -40,8 +42,10 @@ export async function readOrder(q: Query, orgId: string, number: number): Promis
        from purchase_order_lines l join products p on p.org_id = l.org_id and p.code = l.product_code
       where l.org_id = $1 and l.order_number = $2 order by l.product_code`, [orgId, number]);
   const total = cents(lines.reduce((sum, l) => sum + l.line_total, 0));
-  const { currency } = await readSettings(q, orgId);
-  return { number: orderLabel(number), ...o, currency, total, below_min_order: total < o.min_order, lines };
+  const { currency, time_zone } = await readSettings(q, orgId);
+  const created_at = localTime(o.created_at, time_zone);
+  const decided_at = o.decided_at && localTime(o.decided_at, time_zone);
+  return { number: orderLabel(number), ...o, created_at, decided_at, currency, total, below_min_order: total < o.min_order, lines };
 }
 
 export type OrderSummary = { number: string; supplier: string; status: OrderStatus; products: number; total: number; fully_received: boolean; created_by: string; created_at: string };
@@ -58,8 +62,9 @@ export async function listOrders(q: Query, orgId: string, status: OrderStatus | 
                            where m.org_id = l.org_id and m.order_number = l.order_number and m.product_code = l.product_code) m on true
       where o.org_id = $1 and ($2::text is null or o.status = $2) and ($3::int is null or o.order_number < $3)
       group by o.org_id, o.order_number, s.name order by o.order_number desc limit $4`, [orgId, status ?? null, before ?? null, ORDERS_PAGE + 1]);
-  const orders = rows.slice(0, ORDERS_PAGE).map(({ order_number, ...o }): OrderSummary => ({ number: orderLabel(order_number), ...o }));
-  return { orders, next_cursor: rows.length > ORDERS_PAGE ? orders.at(-1)!.number : null, currency: (await readSettings(q, orgId)).currency };
+  const { currency, time_zone } = await readSettings(q, orgId);
+  const orders = rows.slice(0, ORDERS_PAGE).map(({ order_number, ...o }): OrderSummary => ({ number: orderLabel(order_number), ...o, created_at: localTime(o.created_at, time_zone) }));
+  return { orders, next_cursor: rows.length > ORDERS_PAGE ? orders.at(-1)!.number : null, currency };
 }
 
 export type OrderInput = { supplier: string; lines: Array<{ product: string; quantity: number }>; note?: string; idempotency_key: string };

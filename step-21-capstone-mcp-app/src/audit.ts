@@ -88,11 +88,11 @@ export function recordAudit(entry: AuditEntry): void {
 
 export type AuditRow = { at: string; user_id: string; client_id: string | null; action: string; outcome: string; subject: string | null; ms: number | null };
 
-/** One page of the caller's company's log, newest first (read as the connector: RLS keeps it to the company). */
+/** One page of the caller's company's log, newest first, for whole days on the company's clock (read as the connector: RLS keeps it to the company). */
 export async function readAudit(
   query: Query,
   orgId: string,
-  filter: { from: string; to: string; action?: string; outcome?: string; userId?: string },
+  filter: { from: string; to: string; timeZone: string; action?: string; outcome?: string; userId?: string },
   limit: number,
   before?: { at: string; id: string },
 ): Promise<Array<AuditRow & { audit_id: string }>> {
@@ -100,10 +100,10 @@ export async function readAudit(
     `select audit_id::text as audit_id, to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at,
             user_id, client_id, action, outcome, subject, ms
      from audit_log
-     where org_id = $1 and at >= $2::timestamptz and at < $3::timestamptz
+     where org_id = $1 and at >= ($2::date)::timestamp at time zone $10 and at < ($3::date + 1)::timestamp at time zone $10
        and ($4::text is null or action = $4) and ($5::text is null or outcome = $5) and ($6::text is null or user_id = $6)
        and ($7::timestamptz is null or (at, audit_id) < ($7::timestamptz, $8::uuid))
      order by at desc, audit_id desc limit $9`,
-    [orgId, filter.from, filter.to, filter.action ?? null, filter.outcome ?? null, filter.userId ?? null, before?.at ?? null, before?.id ?? null, limit],
+    [orgId, filter.from, filter.to, filter.action ?? null, filter.outcome ?? null, filter.userId ?? null, before?.at ?? null, before?.id ?? null, limit, filter.timeZone],
   );
 }

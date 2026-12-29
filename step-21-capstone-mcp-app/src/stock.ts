@@ -8,6 +8,7 @@ import { InputError } from "./errors";
 import { findProduct } from "./matching";
 import { type Plan, mustBeUnchanged } from "./plans";
 import { orderLabel } from "./purchase-orders";
+import { dayOf, localTime } from "./dates";
 import { readSettings } from "./settings";
 
 export type StockStatus = "not_counted" | "out" | "low" | "ok";
@@ -76,6 +77,7 @@ export type MovementInput = {
 export type Recorded = {
   /** saved: a new row. repeat: this very request was saved before. look_alike: nothing saved, ask first. */
   kind: "saved" | "repeat" | "look_alike";
+  time_zone: string;
   movement: Movement; code: string; name: string; unit: string; stock: number;
   /** The same movement recorded earlier the same day, to mention. */
   earlier?: Movement;
@@ -99,9 +101,10 @@ export async function recordMovement(q: Query, t: HasTenant, input: MovementInpu
   if (input.quantity === 0 && input.type !== "opening") throw new InputError("The quantity must be at least 1. Only a first count can be 0. Nothing was saved.");
   if (order !== null && input.type !== "in") throw new InputError("Only goods in can belong to a purchase order. Nothing was saved.");
 
+  const { time_zone } = await readSettings(q, t.orgId);
   // From here on, nobody else can add a movement for this product.
   const { stock, opening } = await lockedStock(q, t.orgId, code);
-  const about = { code, name, unit };
+  const about = { code, name, unit, time_zone };
 
   const [first] = await q<Movement & { product_code: string }>(`select product_code, ${MOVEMENT} from stock_movements where org_id = $1 and idempotency_key = $2`, [t.orgId, input.idempotency_key]);
   if (first) {
@@ -112,7 +115,7 @@ export async function recordMovement(q: Query, t: HasTenant, input: MovementInpu
   }
 
   if (input.type === "opening" && opening) {
-    throw new InputError(`${code} ${name} was already counted: ${opening.quantity} ${unit} on ${opening.recorded_at.slice(0, 10)}. The first count is entered once. If the number is wrong, a manager can fix it with correct_stock. Nothing was saved.`);
+    throw new InputError(`${code} ${name} was already counted: ${opening.quantity} ${unit} on ${dayOf(localTime(opening.recorded_at, time_zone))}. The first count is entered once. If the number is wrong, a manager can fix it with correct_stock. Nothing was saved.`);
   }
   if (input.type !== "opening" && !opening) {
     throw new InputError(`${code} ${name} hasn't been counted yet, so there is no stock to add to or take from. Count the shelf first and record it with type opening. Nothing was saved.`);
@@ -144,7 +147,6 @@ export async function recordMovement(q: Query, t: HasTenant, input: MovementInpu
       : `Only ${stock} ${unit} of ${name} are in stock, so ${input.quantity} can't go out. Nothing was saved. If the shelf says otherwise, a manager can fix the number with correct_stock.`);
   }
 
-  const { time_zone } = await readSettings(q, t.orgId);
   const [earlier] = await q<Movement>(
     `select ${MOVEMENT} from stock_movements where ${LIKE} and (stock_movements.recorded_at at time zone $6)::date = (now() at time zone $6)::date
       order by stock_movements.recorded_at desc limit 1`, [...like, time_zone]);

@@ -1,12 +1,13 @@
 # Step 21 notes: the capstone, Stockroom Inventory
 
-Live server: **not deployed yet.** It will be https://learn-mcp-step-21.khubaib-mcp.workers.dev/mcp
+Live server: https://learn-mcp-step-21.khubaib-mcp.workers.dev/mcp
+Staging server: https://learn-mcp-step-21-staging.khubaib-mcp.workers.dev/mcp
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** the core tools (README prompt 4), the four screens (prompt 5), the two extras (prompt 6), and staging, production and CI/CD (the first part of prompt 7) are ready. Not deployed yet.
+**Status:** staging and production are live since 30 December (Karachi). The core tools, the four screens, the two extras and CI/CD are done. The evaluation is written and not run yet. `VERIFICATION.md` is still to come.
 
-> **The first deploy is made by hand, not by CI,** because it sets each Worker's two secrets. See [RELEASE.md](RELEASE.md).
+> **The first deploy was made by hand,** because it set each Worker's two secrets. CI makes every later one. See [RELEASE.md](RELEASE.md).
 
 ## The product in one sentence
 
@@ -349,7 +350,61 @@ Both extras are built, and both are still needed. There is no new tool (still 21
 
 **Checks:** the typecheck, both builds and the architecture check pass. Without a database, 165 tests pass and 77 skip, as they should. With one: `logs`, `starters` and `review` pass on `dev`, and all 10 cross-company tests pass on `staging`. The other database tests were not run again. CI runs every test and fails if one is skipped.
 
-**Not proven yet:** the workflow on GitHub, the token's permissions, and both Workers. They need the first deploy and the first push.
+**Proven on 30 December (Karachi):** both Workers were deployed by hand, and the smoke tests passed on both. Then CI run #1 was green (offline, database, staging), I approved production, and CI deployed both again.
+
+## Prompt 7, second part: first test, dates and the evaluation (30 December)
+
+**My first test on staging, in Claude, as a new manager:** `get_started`, a product with the other name "chawal", the first count, a supplier with a price, the weekly review with its skill and form, PO-0001 made from the form, its approval, and the dashboard. The figures were right: 40 bags, PKR 60,000, stock value PKR 18,000.
+
+**Did approving PO-0001 ask me first? Yes.** I saw the confirmation form myself and accepted it. Staging's log agrees (Karachi time):
+
+| Time | Log line |
+| --- | --- |
+| 00:43:40 | `approve_purchase_order`, `input_required`: the server sent the question and saved nothing |
+| 00:43:59 | `approve_purchase_order`, `ok`: the answer came back and the approval was saved |
+
+The log holds no arguments, so it doesn't show the order's number. These are the only two approval calls it has. A search of both servers' logs of the last 24 hours found no email, token, database address or invite link.
+
+**A bug I found: dates were in UTC.** At 00:43 on 30 December in Karachi, the order said "Made on 2026-12-29".
+- **The fix:** `src/dates.ts` turns every time that leaves the server into the company's time zone, with its offset: `2026-12-30T00:43:00+05:00`. So the screen, the text and the model all get the same date. Stored times stay in UTC.
+- **Where:** the order card and list, a product's movements, "already counted", "already recorded", joining dates, an invitation's end, and the audit log. The audit log's days are now the company's days too.
+- **If Neon can't answer,** the member list and invitations still work. They show UTC and say so.
+- **Tests:** `dates.test.ts` puts an order, its stock, a member and an audit row at 00:43 in Karachi, and checks that the stored time is unchanged. `widget-helpers.test.ts` draws the order card for the same moment.
+- **Not on the servers yet:** version 0.19.1 needs a push and my approval.
+
+### The evaluation: 25 prompts
+
+**Files:** the prompts are in `evals/inventory.json`, and the scoring is in `scripts/eval-inventory.ts`. `npm run evals` prints them, and writes `evals/inventory-results.md` once there are results.
+
+| Kind | Cases |
+| --- | --- |
+| Staff, 13 prompts | 1 to 13 |
+| Manager, 12 prompts | 14 to 25 |
+| Roman Urdu | 2, 3, 8, 11, 16, 18 |
+| Must be refused | 10, 11, 12, 22, 23, 24 |
+| Change data | 7, 8, 9, 14 |
+| Confirmation that I answer with No | 19, 23 |
+| No tool at all | 25 |
+
+**What went wrong in step 19, and what is different now:**
+- **Batches.** 12 of Claude's 20 prompts ran only inside combined messages, and the log holds no questions, so they couldn't be scored. Now each prompt is one message in a new chat. A small script notes when it started and ended, and the log's calls between those times belong to it. The script refuses two runs at the same time.
+- **Unread checks.** Some screenshots didn't show what a check needed. Now I answer each check while the chat is open.
+- **Data that changed.** Cases 7 and 8 cancel each other out, and so do 9 and 14. So each app starts from the same figures.
+
+**Who sends what:** 38 messages by hand instead of 75.
+
+| App | By me | By Claude, in Chrome |
+| --- | --- | --- |
+| claude.ai | 25 | 0 |
+| Claude Desktop | 7 (1, 2, 6, 15, 17, 19, 22) | 0 |
+| ChatGPT | 6 (7, 8, 9, 14, 19, 23) | 19 |
+
+- **Claude Desktop runs a short set.** It uses the same account and connection as claude.ai, so I expect the same tool choices. The seven cases check what can differ: the screens and the confirmation. The other 18 are shown as "not run", never as passes.
+- **Limits:** a chat app may remember earlier chats. The log shows which tools ran, not what was sent to them, so the checks cover the answers.
+
+**Test data on staging: not added yet.** The figures need a new company with the sample data of Karachi Traders, one review note, and one staff account.
+
+**Checks:** the typecheck, the build and the architecture check pass. Without a database, 175 tests pass and 81 skip, as they should. On `dev`, one file at a time, all pass: `dates` 6, `orders` 9, `stock` 10, `products` 10, `company-admin` 6, `audit` 4, `widgets` 4 and `cross-tenant` 10. `dates` stopped once first, because my test gave a waiting order a decision time, which the table refuses. I corrected the test, not the server.
 
 ## Reflection
 
