@@ -31,10 +31,11 @@
 const STYLE = `
   body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem; color: #1a1a1a; }
   h1 { font-size: 1.4rem; } label { display: block; margin-top: .8rem; }
+  [hidden] { display: none !important; } a { color: #0b57d0; }
   input { width: 100%; padding: .5rem; box-sizing: border-box; margin-top: .2rem; }
   button { margin-top: 1rem; padding: .6rem 1rem; cursor: pointer; }
   .muted { color: #555; font-size: .9rem; } .error { color: #b00020; }
-  @media (prefers-color-scheme: dark) { body { background: #161616; color: #eee; } .muted { color: #aaa; } }
+  @media (prefers-color-scheme: dark) { body { background: #161616; color: #eee; } .muted { color: #aaa; } a { color: #8ab4f8; } }
 `;
 
 function page(title: string, body: string, script: string, status = 200): Response {
