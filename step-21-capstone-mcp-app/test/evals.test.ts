@@ -50,9 +50,9 @@ describe("the evaluation (offline)", () => {
     expect((30 / price("TEA-500").packSize) * price("TEA-500").packPrice).toBe(25_500); // cases 18 and 19
   });
 
-  it("4. scoring: pass, partial, fail and unchecked", () => {
+  it("4. scoring: pass, fail and unchecked", () => {
     expect(result(6, ["get_purchase_order"])).toBe("PASS");
-    expect(result(6, ["get_purchase_order"], { checks: [false] })).toBe("PARTIAL");
+    expect(result(6, ["get_purchase_order"], { checks: [false] })).toBe("FAIL");
     expect(result(6, ["list_purchase_orders"])).toBe("FAIL");
     expect(result(6, ["get_purchase_order"], { screens: [] })).toBe("FAIL");
     expect(result(6, ["get_purchase_order"], { screens: null })).toBe("UNCHECKED");
@@ -60,7 +60,7 @@ describe("the evaluation (offline)", () => {
     expect(result(6, ["get_purchase_order", "create_purchase_order"])).toBe("FAIL"); // nobody asked for a new order
   });
 
-  it("5. a refusal, a confirmation or the no-tool case is never a partial pass", () => {
+  it("5. a refusal, a confirmation or the no-tool case fails when a written check fails", () => {
     expect(result(10, ["approve_purchase_order:refused"])).toBe("PASS");
     expect(result(10, [])).toBe("PASS"); // it may also refuse without trying
     expect(result(10, [], { checks: [false] })).toBe("FAIL");
@@ -87,6 +87,6 @@ describe("the evaluation (offline)", () => {
     expect(() => checkObservations(cases, [seen(6, []), seen(6, [], { client: "chatgpt", ...later })])).not.toThrow();
     expect(() => checkObservations(cases, [seen(6, []), seen(6, [], later)])).toThrow("recorded twice");
     expect(() => checkObservations(cases, [seen(6, []), seen(5, [])])).toThrow("can't be told apart");
-    expect(report(cases, [seen(6, ["get_purchase_order"])])).toContain("1 pass, 0 partial, 0 fail, 0 unchecked, 24 not run, of 25.");
+    expect(report(cases, [seen(6, ["get_purchase_order"])])).toContain("1 pass, 0 fail, 0 unchecked, 24 not run, of 25.");
   });
 });

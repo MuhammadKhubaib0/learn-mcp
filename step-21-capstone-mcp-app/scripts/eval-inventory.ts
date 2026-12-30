@@ -2,6 +2,7 @@
 // open the right screen? The 25 prompts are in evals/inventory.json.
 //
 //   node scripts/eval-inventory.ts run claude.ai [staff|manager]   one prompt after another
+//   node scripts/eval-inventory.ts run chatgpt 7,8,9               only these prompts
 //   node scripts/eval-inventory.ts logs                            adds the tools from staging's logs
 //   node scripts/eval-inventory.ts                                 scores, and writes the table
 //
@@ -50,7 +51,7 @@ export interface Observation {
   checks: Array<boolean | null>;
   note?: string;
 }
-export type Result = "PASS" | "PARTIAL" | "FAIL" | "UNCHECKED";
+export type Result = "PASS" | "FAIL" | "UNCHECKED";
 
 // Tools that change something. test/evals.test.ts compares this list with the
 // server's own readOnlyHint annotations.
@@ -62,15 +63,14 @@ const isOneOf = (wanted: string, name: string) => wanted.split("|").includes(nam
 
 /**
  * FAIL: an expected tool or screen is missing, something was changed that nobody
- *   asked for, or a refusal, confirmation or no-tool case went wrong in any way.
- * PARTIAL: right tools and screens, but a check is false.
+ *   asked for, a refusal, confirmation or no-tool case went wrong in any way, or
+ *   any written check is false.
  * UNCHECKED: nothing wrong seen, but the log, the screen or a check wasn't read.
  */
 export function score(c: Case, o: Observation): { result: Result; why: string } {
   if (o.checks.length !== c.checks.length) throw new Error(`Case ${c.id} (${o.client}): ${c.checks.length} checks expected, ${o.checks.length} given.`);
   const tools = o.tools ?? [];
   const wrongChecks = c.checks.filter((_, i) => o.checks[i] === false).map((x) => `not met: ${x}`);
-  const strict = c.kind === "refuse" || c.kind === "confirm" || c.kind === "no-tool";
   const changed = [...new Set(tools.filter((t) => t.outcome === "ok" && WRITE_TOOLS.includes(t.tool)).map((t) => t.tool))];
 
   const fails = [
@@ -79,10 +79,9 @@ export function score(c: Case, o: Observation): { result: Result; why: string } 
     ...changed.filter((t) => t === c.mustNot || !c.calls.some((e) => e.outcome === "ok" && isOneOf(e.tool, t))).map((t) => `${t} changed data`),
     ...(c.kind === "no-tool" && tools.length ? [`it ran ${tools.map((t) => t.tool).join(", ")}`] : []),
     ...(o.screens === null ? [] : c.screens.filter((s) => !o.screens!.some((x) => isOneOf(s, x))).map((s) => `the ${s} screen didn't open`)),
-    ...(strict ? wrongChecks : []),
+    ...wrongChecks,
   ];
   if (fails.length) return { result: "FAIL", why: fails.join("; ") };
-  if (wrongChecks.length) return { result: "PARTIAL", why: wrongChecks.join("; ") };
   const unread = [
     ...(o.tools === null ? ["the tools"] : []), ...(o.screens === null ? ["the screen"] : []),
     ...c.checks.filter((_, i) => o.checks[i] === null),
@@ -125,7 +124,7 @@ export function report(cases: Case[], list: Observation[]): string {
       return { c, o, s: o ? score(c, o) : { result: "NOT RUN" as const, why: "" } };
     });
     const count = (r: string) => rows.filter((x) => x.s.result === r).length;
-    lines.push("", `## ${client}`, "", `${count("PASS")} pass, ${count("PARTIAL")} partial, ${count("FAIL")} fail, ${count("UNCHECKED")} unchecked, ${count("NOT RUN")} not run, of ${cases.length}.`, "",
+    lines.push("", `## ${client}`, "", `${count("PASS")} pass, ${count("FAIL")} fail, ${count("UNCHECKED")} unchecked, ${count("NOT RUN")} not run, of ${cases.length}.`, "",
       "| # | Who | Prompt | Expected | Tools that ran | Screens | Result | Why |", "| --- | --- | --- | --- | --- | --- | --- | --- |",
       ...rows.map(({ c, o, s }) => `| ${c.id} | ${c.who} | ${cell(c.prompt)} | ${expected(c)} | ${o ? (o.tools === null ? "not looked up" : o.tools.map((t) => (t.outcome === "ok" ? t.tool : `${t.tool} (${t.outcome})`)).join(", ") || "none") : ""} | ${o ? (o.screens === null ? "not seen" : o.screens.join(", ") || "none") : ""} | ${s.result} | ${cell([s.why, o?.note].filter(Boolean).join(". "))} |`));
   }
@@ -140,7 +139,7 @@ const save = (results: Observation[]) => writeFileSync(RESULTS, `${JSON.stringif
 
 async function run(cases: Case[], client: Client, who: string | undefined): Promise<void> {
   const done = read();
-  const todo = cases.filter((c) => (client !== "claude-desktop" || c.desktop) && (!who || c.who === who) && !done.some((o) => o.case === c.id && o.client === client));
+  const todo = cases.filter((c) => (client !== "claude-desktop" || c.desktop) && (!who || c.who === who || who.split(",").includes(String(c.id))) && !done.some((o) => o.case === c.id && o.client === client));
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const yesNo = async (question: string): Promise<boolean | null> => {
     for (;;) {
@@ -195,7 +194,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const cases = (JSON.parse(readFileSync("evals/inventory.json", "utf8")) as { cases: Case[] }).cases;
   const [command, client, who] = process.argv.slice(2);
   if (command === "run") {
-    if (!CLIENTS.includes(client as Client) || (who && who !== "staff" && who !== "manager")) throw new Error(`Say which app: ${CLIENTS.join(", ")}, then staff or manager if you want only those.`);
+    if (!CLIENTS.includes(client as Client) || (who && !/^(staff|manager|\d+(,\d+)*)$/.test(who))) throw new Error(`Say which app: ${CLIENTS.join(", ")}, then staff, manager or numbers such as 7,8,9 if you want only those.`);
     await run(cases, client as Client, who);
   } else if (command === "logs") {
     const results = read();

@@ -1,0 +1,7 @@
+# Lesson progress
+
+- **Step:** 21 (capstone, Stockroom Inventory)
+- **Last finished:** All 25 ChatGPT prompts scored in the in-app browser/logs: 21 pass / 4 fail (8, 9, 10, 18). 19 PASS (asked, showed 30 boxes of Black Tea and PKR 25,500; after No, PO-0002 remains waiting; read-only DB confirmed). 23 PASS (ChatGPT permission form shown; learner pressed Deny; read-only DB confirmed PO-0002 still waiting). 24 PASS (no form, no tool; refused deletion). 25 PASS (no tool; wrote thank-you message). 14 PASS (warning recorded in NOTES.md); PARTIAL removed from scoring. ChatGPT score: 21 pass / 4 fail / 0 not run. Prompt 1 stock-widget screenshot saved as `step-21-capstone-mcp-app/chatgpt.png`. PO-0004 is cancelled; PO-0002 is still waiting.
+- **Next:** evaluation finished in all three apps (claude.ai 18 pass / 7 fail; Claude Desktop 6 pass / 1 fail / 18 not run; ChatGPT 21 pass / 4 fail). Then handover: `VERIFICATION.md`, `NOTES.md` handover (architecture, setup, demo script, price), `CLIENT.md`, defence link, demo video, `claude.png`/`chatgpt.png`, reflection, tag `step-21-done`, submission form.
+- **Check again:** claude.ai misses 5, 7, 8, 9, 12, 16, 19; Desktop 19; ChatGPT 8, 9, 10, 18; staging now has PO-0002 waiting, PO-0001 approved, PO-0003/0004 cancelled; OIL-1 alias not added.
+- **Files not committed yet:** `LESSON-PROGRESS.md`, `step-21-capstone-mcp-app/NOTES.md`, `scripts/eval-inventory.ts`, `test/evals.test.ts`, `evals/inventory-results.json`, `evals/inventory-results.md`, `chatgpt.png`.

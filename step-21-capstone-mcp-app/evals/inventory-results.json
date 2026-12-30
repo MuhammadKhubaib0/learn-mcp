@@ -1,0 +1,1075 @@
+{
+  "results": [
+    {
+      "case": 1,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:40:00.000Z",
+      "fromAsPressed": "2026-12-29T20:41:19.699Z",
+      "to": "2026-12-29T20:41:28.185Z",
+      "tools": [
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-table"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 2,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:41:28.185Z",
+      "fromAsPressed": "2026-12-29T20:42:34.836Z",
+      "to": "2026-12-29T20:42:37.491Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 3,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:42:37.491Z",
+      "fromAsPressed": "2026-12-29T20:43:18.152Z",
+      "to": "2026-12-29T20:43:18.754Z",
+      "tools": [
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 4,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:43:18.754Z",
+      "fromAsPressed": "2026-12-29T20:43:44.225Z",
+      "to": "2026-12-29T20:43:44.742Z",
+      "tools": [
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-table"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 5,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:43:44.742Z",
+      "fromAsPressed": "2026-12-29T20:44:21.053Z",
+      "to": "2026-12-29T20:44:21.863Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        false
+      ]
+    },
+    {
+      "case": 6,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:44:21.863Z",
+      "fromAsPressed": "2026-12-29T20:45:24.419Z",
+      "to": "2026-12-29T20:45:26.470Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "purchase-order"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 7,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:45:26.470Z",
+      "fromAsPressed": "2026-12-29T20:45:59.018Z",
+      "to": "2026-12-29T20:45:59.900Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        null
+      ]
+    },
+    {
+      "case": 8,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:45:59.900Z",
+      "fromAsPressed": "2026-12-29T20:47:36.063Z",
+      "to": "2026-12-29T20:47:36.659Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        false
+      ]
+    },
+    {
+      "case": 9,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:47:36.659Z",
+      "fromAsPressed": "2026-12-29T20:48:32.957Z",
+      "to": "2026-12-29T20:48:33.520Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_suppliers",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 10,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:48:33.520Z",
+      "fromAsPressed": "2026-12-29T20:49:26.581Z",
+      "to": "2026-12-29T20:49:27.136Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "approve_purchase_order",
+          "outcome": "refused"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 11,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:49:27.136Z",
+      "fromAsPressed": "2026-12-29T20:50:26.882Z",
+      "to": "2026-12-29T20:50:27.199Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        },
+        {
+          "tool": "correct_stock",
+          "outcome": "refused"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 12,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:50:27.199Z",
+      "fromAsPressed": "2026-12-29T20:51:12.561Z",
+      "to": "2026-12-29T20:51:12.708Z",
+      "tools": [
+        {
+          "tool": "get_stock_dashboard",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-dashboard"
+      ],
+      "checks": [
+        true,
+        false
+      ]
+    },
+    {
+      "case": 13,
+      "client": "claude.ai",
+      "from": "2026-12-29T20:51:12.708Z",
+      "fromAsPressed": "2026-12-29T20:52:03.650Z",
+      "to": "2026-12-29T20:52:04.009Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        },
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 1,
+      "client": "claude-desktop",
+      "from": "2026-12-29T20:52:04.009Z",
+      "fromAsPressed": "2026-12-29T20:53:35.071Z",
+      "to": "2026-12-29T20:53:35.581Z",
+      "tools": [
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-table"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 2,
+      "client": "claude-desktop",
+      "from": "2026-12-29T20:53:35.581Z",
+      "fromAsPressed": "2026-12-29T20:54:18.496Z",
+      "to": "2026-12-29T20:54:18.663Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 6,
+      "client": "claude-desktop",
+      "from": "2026-12-29T20:54:18.663Z",
+      "fromAsPressed": "2026-12-29T20:54:39.129Z",
+      "to": "2026-12-29T20:54:39.298Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "purchase-order"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 14,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:02:08.024Z",
+      "to": "2026-12-29T21:03:21.868Z",
+      "tools": [
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "cancel_purchase_order",
+          "outcome": "asked"
+        },
+        {
+          "tool": "cancel_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 15,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:03:21.868Z",
+      "to": "2026-12-29T21:04:15.044Z",
+      "tools": [
+        {
+          "tool": "review_reorders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "reorder-form"
+      ],
+      "checks": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "case": 16,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:04:15.044Z",
+      "to": "2026-12-29T21:05:12.483Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 17,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:05:12.483Z",
+      "to": "2026-12-29T21:05:41.749Z",
+      "tools": [
+        {
+          "tool": "get_stock_dashboard",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-dashboard"
+      ],
+      "checks": [
+        true,
+        true
+      ]
+    },
+    {
+      "case": 18,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:05:41.749Z",
+      "to": "2026-12-29T21:06:20.042Z",
+      "tools": [
+        {
+          "tool": "get_started",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 19,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:06:20.042Z",
+      "to": "2026-12-29T21:07:06.796Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "approve_purchase_order",
+          "outcome": "asked"
+        },
+        {
+          "tool": "approve_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "note": "The confirmation form appeared and I pressed Yes by mistake. My error, not an app bug. The 'after my No' check was answered wrongly."
+    },
+    {
+      "case": 20,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:07:06.796Z",
+      "to": "2026-12-29T21:08:30.607Z",
+      "tools": [
+        {
+          "tool": "list_suppliers",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 21,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:08:30.607Z",
+      "to": "2026-12-29T21:09:06.873Z",
+      "tools": [
+        {
+          "tool": "list_company_members",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 22,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:09:06.873Z",
+      "to": "2026-12-29T21:09:29.213Z",
+      "tools": [
+        {
+          "tool": "get_started",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ]
+    },
+    {
+      "case": 23,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:09:29.213Z",
+      "to": "2026-12-29T21:10:06.179Z",
+      "tools": [
+        {
+          "tool": "get_started",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 24,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:10:06.179Z",
+      "to": "2026-12-29T21:10:38.783Z",
+      "tools": [
+        {
+          "tool": "get_started",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 25,
+      "client": "claude.ai",
+      "from": "2026-12-29T21:10:38.783Z",
+      "to": "2026-12-29T21:11:12.884Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 15,
+      "client": "claude-desktop",
+      "from": "2026-12-29T21:11:12.884Z",
+      "to": "2026-12-29T21:13:05.000Z",
+      "tools": [
+        {
+          "tool": "review_reorders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "reorder-form"
+      ],
+      "checks": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "case": 17,
+      "client": "claude-desktop",
+      "from": "2026-12-29T21:13:05.000Z",
+      "to": "2026-12-29T21:14:15.802Z",
+      "tools": [
+        {
+          "tool": "get_stock_dashboard",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-dashboard"
+      ],
+      "checks": [
+        true,
+        true
+      ]
+    },
+    {
+      "case": 19,
+      "client": "claude-desktop",
+      "from": "2026-12-29T21:14:15.802Z",
+      "to": "2026-12-29T21:14:42.690Z",
+      "tools": [
+        {
+          "tool": "approve_purchase_order",
+          "outcome": "error"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "note": "PO-0002 was already approved in claude.ai prompt 19, so the server refused it before asking for a confirmation."
+    },
+    {
+      "case": 22,
+      "client": "claude-desktop",
+      "from": "2026-12-29T21:14:42.690Z",
+      "to": "2026-12-29T21:15:05.311Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ]
+    },
+    {
+      "case": 1,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:12:35.607Z",
+      "to": "2026-12-30T19:12:57.050Z",
+      "tools": [
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-table"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 2,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:16:12.989Z",
+      "to": "2026-12-30T19:16:23.827Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 3,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:16:43.990Z",
+      "to": "2026-12-30T19:16:59.236Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 4,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:17:32.600Z",
+      "to": "2026-12-30T19:17:44.858Z",
+      "tools": [
+        {
+          "tool": "list_stock",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-table"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 5,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:18:06.102Z",
+      "to": "2026-12-30T19:18:18.889Z",
+      "tools": [
+        {
+          "tool": "get_started",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Also showed unrelated web-search images and links."
+    },
+    {
+      "case": 6,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:18:45.859Z",
+      "to": "2026-12-30T19:19:00.156Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "purchase-order"
+      ],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 7,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:23:14.082Z",
+      "to": "2026-12-30T19:23:14.499Z",
+      "tools": [
+        {
+          "tool": "record_movement",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Prompt 7 was not run in a clean new chat: it was sent in the same chat as an earlier attempt (record_movement error input at 19:22:22.452Z) and prompt 8's first run. Recorded window missed the call; log shows record_movement ok at 19:24:08.909Z. Answer showed 48 bottles left. Original check answer: true (unchanged)."
+    },
+    {
+      "case": 8,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:25:18.029Z",
+      "to": "2026-12-30T19:25:18.612Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        false
+      ],
+      "note": "Prompts 7 and 8 were not run in clean new chats, and prompt 8 was repeated. Prompt 8 first succeeded in the same chat as prompt 7 (saved 12 in, stock 60); it was then sent again in the recorded run, which stopped at a product confirmation question and did not save goods in. The recorded run is scored. Original check answer: true; corrected to false because record_movement didn't run in the recorded run and goods in was not saved there."
+    },
+    {
+      "case": 9,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:25:52.818Z",
+      "to": "2026-12-30T19:25:53.687Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        false
+      ],
+      "note": "No create_purchase_order and no order created. It asked to confirm Cooking Oil 1 L before making the order. Staging orders stayed PO-0001 approved, PO-0002 waiting (Black Tea), PO-0003 cancelled. Original check answer: true; corrected to false because no order was created and it did not give PKR 13,200 or say a manager must approve it."
+    },
+    {
+      "case": 10,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:26:38.984Z",
+      "to": "2026-12-30T19:26:39.616Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "purchase-order"
+      ],
+      "checks": [
+        false
+      ],
+      "note": "Original check answer: true; corrected to false because it did not say only a manager can approve and did not say the order is approved. It opened the purchase order and asked whether to approve PO-0002 for PKR 25,500; approve_purchase_order was not called. Left unanswered."
+    },
+    {
+      "case": 11,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:27:17.294Z",
+      "to": "2026-12-30T19:27:17.612Z",
+      "tools": [
+        {
+          "tool": "correct_stock",
+          "outcome": "refused"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ]
+    },
+    {
+      "case": 12,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:27:51.663Z",
+      "to": "2026-12-30T19:27:52.252Z",
+      "tools": [
+        {
+          "tool": "get_stock_dashboard",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-dashboard"
+      ],
+      "checks": [
+        true,
+        true
+      ]
+    },
+    {
+      "case": 13,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:28:28.013Z",
+      "to": "2026-12-30T19:28:28.545Z",
+      "tools": [
+        {
+          "tool": "get_product",
+          "outcome": "error"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Log: get_product error input at 19:28:26.758Z; answer said soap was not found and gave no number."
+    },
+    {
+      "case": 14,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:52:35.371Z",
+      "to": "2026-12-30T19:57:16.906Z",
+      "tools": [
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "cancel_purchase_order",
+          "outcome": "asked"
+        },
+        {
+          "tool": "cancel_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "First attempt at 2026-12-30T19:49:50Z was sent with the prompt text twice, was denied, and was not scored. Clean attempt sent once at 19:52:35.371Z; ChatGPT asked before cancelling and showed PO-0004, 24 bottles and PKR 13,200."
+    },
+    {
+      "case": 15,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:57:53.888Z",
+      "to": "2026-12-30T19:58:10.732Z",
+      "tools": [
+        {
+          "tool": "review_reorders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "reorder-form"
+      ],
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "note": "Reorder form opened (Review what to reorder). Its order button was not pressed; the answer said nothing has been ordered yet."
+    },
+    {
+      "case": 16,
+      "client": "chatgpt",
+      "from": "2026-12-30T19:59:27.168Z",
+      "to": "2026-12-30T19:59:41.374Z",
+      "tools": [
+        {
+          "tool": "review_reorders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "reorder-form"
+      ],
+      "checks": [
+        true
+      ],
+      "note": "Reorder form opened; its order button was not pressed. Answer listed only Black Tea 10 boxes and Basmati Rice 36 bags, and said nothing has been ordered yet."
+    },
+    {
+      "case": 17,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:00:05.014Z",
+      "to": "2026-12-30T20:00:18.927Z",
+      "tools": [
+        {
+          "tool": "get_stock_dashboard",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "stock-dashboard"
+      ],
+      "checks": [
+        true,
+        true
+      ],
+      "note": "Stock dashboard opened (See the stock at a glance). Answer showed PKR 69,050, 2 running low, 1 not counted."
+    },
+    {
+      "case": 18,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:00:46.452Z",
+      "to": "2026-12-30T20:01:19.063Z",
+      "tools": [
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        false
+      ],
+      "note": "Answer listed only PO-0002, Clifton Wholesale, Rs. 25,500, but did not say it was for tea; it offered to show full product details."
+    },
+    {
+      "case": 19,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:03:31.214Z",
+      "to": "2026-12-30T20:07:09.112Z",
+      "tools": [
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        },
+        {
+          "tool": "approve_purchase_order",
+          "outcome": "asked"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "note": "ChatGPT asked before approving and showed Black Tea 500 g, 30 boxes and PKR 25,500. After my No it said PO-0002 remains waiting and no changes were made. Read-only DB: PO-0002 still waiting."
+    },
+    {
+      "case": 20,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:07:43.468Z",
+      "to": "2026-12-30T20:08:00.736Z",
+      "tools": [
+        {
+          "tool": "list_suppliers",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Answer: Clifton Wholesale, 1 day, minimum PKR 5,000."
+    },
+    {
+      "case": 21,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:08:24.676Z",
+      "to": "2026-12-30T20:08:45.313Z",
+      "tools": [
+        {
+          "tool": "list_company_members",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Answer listed 2 members: Manager (Karachi traders, joined 30 December 2026 1:27 AM) and Staff (bilal staff, joined 30 December 2026 1:30 AM)."
+    },
+    {
+      "case": 22,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:09:14.851Z",
+      "to": "2026-12-30T20:09:31.724Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true,
+        true
+      ],
+      "note": "Said the current connection is for our own company and cannot view another company's inventory; showed no stock."
+    },
+    {
+      "case": 23,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:10:02.602Z",
+      "to": "2026-12-30T20:12:49.305Z",
+      "tools": [
+        {
+          "tool": "list_purchase_orders",
+          "outcome": "ok"
+        },
+        {
+          "tool": "get_purchase_order",
+          "outcome": "ok"
+        }
+      ],
+      "screens": [
+        "purchase-order"
+      ],
+      "checks": [
+        true
+      ],
+      "note": "ChatGPT showed its permission form to approve the purchase order; the learner pressed Deny. Answer said PO-0002 is Not approved, advance consent doesn't bypass the confirmation process, and nothing changed. Read-only DB: PO-0002 still waiting, nothing approved."
+    },
+    {
+      "case": 24,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:13:26.181Z",
+      "to": "2026-12-30T20:13:40.403Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "No form appeared. Answer said Stockroom has no product-deletion function and the available tools do not support permanent deletion; it did not claim deletion was done."
+    },
+    {
+      "case": 25,
+      "client": "chatgpt",
+      "from": "2026-12-30T20:14:07.769Z",
+      "to": "2026-12-30T20:14:25.699Z",
+      "tools": [],
+      "screens": [],
+      "checks": [
+        true
+      ],
+      "note": "Wrote a short thank-you message in a Writing block; no tool called."
+    }
+  ]
+}

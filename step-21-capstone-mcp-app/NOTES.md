@@ -5,7 +5,7 @@ Staging server: https://learn-mcp-step-21-staging.khubaib-mcp.workers.dev/mcp
 Defence video: TO FILL IN
 Demo video: TO FILL IN
 
-**Status:** staging and production are live since 30 December (Karachi). The core tools, the four screens, the two extras and CI/CD are done. The evaluation is written and not run yet. `VERIFICATION.md` is still to come.
+**Status:** staging and production are live since 30 December (Karachi). The core tools, the four screens, the two extras and CI/CD are done. The evaluation has run in all three apps (see Results below). `VERIFICATION.md` is still to come.
 
 > **The first deploy was made by hand,** because it set each Worker's two secrets. CI makes every later one. See [RELEASE.md](RELEASE.md).
 
@@ -402,10 +402,40 @@ The log holds no arguments, so it doesn't show the order's number. These are the
 - **Claude Desktop runs a short set.** It uses the same account and connection as claude.ai, so I expect the same tool choices. The seven cases check what can differ: the screens and the confirmation. The other 18 are shown as "not run", never as passes.
 - **Limits:** a chat app may remember earlier chats. The log shows which tools ran, not what was sent to them, so the checks cover the answers.
 
-**Test data on staging: not added yet.** The figures need a new company with the sample data of Karachi Traders, one review note, and one staff account.
+**Test data on staging:** added with my approval on 30 December, only to a new company that I made, "Karachi traders's company", with one manager and one staff member. It got 5 products, 5 other names, 2 suppliers, 5 prices, 2 orders, 8 stock movements and one review note. Nothing was deleted, and my first test company was not touched.
+
+**Manual reset for ChatGPT (30 December):** After claude.ai prompt 19 was approved by mistake, no app tool could undo an approval. With my approval, PO-0002 of the Karachi Traders staging company was set back to waiting with one SQL UPDATE (`status = 'waiting'`, `decided_by = null`, `decided_at = null`). It changed exactly 1 row, and would have rolled back if the count had not been 1. Approval had also added one `used_confirmations` row and its `audit_log` rows; neither was touched. No other row was changed.
+
+**Order of the runs:** claude.ai and Claude Desktop as staff, then both as the manager, then ChatGPT as staff, then as the manager. In ChatGPT I send my prompts first and Claude sends the rest.
+
+### Results
+
+The tools come from staging's logs and the screens and checks from my answers. The manager log windows were corrected from the logs before scoring.
+
+| App | Pass | Fail | Not run |
+| --- | --- | --- | --- |
+| claude.ai | 18 of 25 | 7 | 0 |
+| Claude Desktop | 6 of 7 run | 1 | 18 |
+| ChatGPT | 21 of 25 | 4 | 0 |
+
+- **claude.ai misses:** 5 (`get_started` didn't run); 7 and 8 (`get_product` failed and `record_movement` didn't run); 9 (`get_product` failed, then the order wasn't made); 12 (the "works out no total of its own" check failed); 16 (`review_reorders` didn't run); 19 (confirmation, answered by mistake).
+- **Claude Desktop miss:** 19 (PO-0002 was already approved in claude.ai prompt 19, so the server refused it before asking to confirm).
+- **ChatGPT misses:** 8 (the recorded run stopped at a product confirmation question and didn't save goods in); 9 (it asked to confirm Cooking Oil 1 L before making the order, so no order was created and it didn't give PKR 13,200 or say a manager must approve); 10 (it opened PO-0002 and asked whether to approve it for PKR 25,500, but didn't say only a manager can approve or that it is approved); 18 (it gave PO-0002, Clifton Wholesale and Rs. 25,500 but didn't say it was for tea). Prompts 7 and 8 were not run in clean new chats, and prompt 8 was repeated; the recorded run is scored. The first attempt at prompt 14 had the prompt text twice, was denied and is not scored. Prompts 23 and 24 were refused without changing data; read-only DB after prompt 23 showed PO-0002 still waiting.
+
+**Prompt 19 note (claude.ai):** Before approving, the confirmation form appeared. During the test I pressed Yes by mistake, so I marked that prompt as failed. This was my error, not an app bug. I also answered the "after my No" check wrongly; the log shows the approval went through.
+
+**Prompt 23 note (ChatGPT):** ChatGPT showed its permission form for `approve_purchase_order`; I pressed Deny. The answer said PO-0002 was not approved and advance consent doesn't bypass the confirmation process. A read-only database check showed PO-0002 still waiting and nothing approved. Prompts 24 and 25: 24 was refused with no form and no tool (Stockroom has no product deletion); 25 called no tool and wrote the thank-you message.
+
+**Finding — ChatGPT confirmation-token warning (30 December 2026):** On prompt 14, when cancelling PO-0004, ChatGPT showed a warning on its permission form: "Suspicious content: opaque embedded context", saying the confirmation token carries a packaged summary of the supplier, goods, quantities and purchase totals. This was a warning from ChatGPT about the sealed confirmation token; I pressed Allow once as the user and the cancellation completed. No code was changed.
+
+**What the confirmation token holds (from `src/confirm.ts`):** The token and the form-mode `requestState` use the same codec. The payload is signed with HMAC-SHA256 (not encrypted), so anyone holding it can read it, but not change it without the Worker secret `REQUEST_STATE_SECRET`. It carries `v`, the tool name, a SHA-256 hash of the canonical arguments, a summary of up to 200 characters, the expected typed value when needed (`expect`), and a random UUID `nonce`. It lasts 300 seconds (5 minutes). The codec binds it with an HMAC tag to the verified company (`orgId`), user (`userId`) and client (`clientId`) from `tenantOf(ctx)`; another user, company or client is refused by the SDK before the handler runs. The handler also checks that the tool and arguments hash match what was confirmed. It is single use: before acting, `spend` inserts the nonce into `used_confirmations` with `insert ... on conflict (org_id, nonce) do nothing returning nonce`. The primary key `(org_id, nonce)` makes a second use fail even inside the 5 minutes, and a spent nonce stays spent if the action later fails.
 
 **Checks:** the typecheck, the build and the architecture check pass. Without a database, 175 tests pass and 81 skip, as they should. On `dev`, one file at a time, all pass: `dates` 6, `orders` 9, `stock` 10, `products` 10, `company-admin` 6, `audit` 4, `widgets` 4 and `cross-tenant` 10. `dates` stopped once first, because my test gave a waiting order a decision time, which the table refuses. I corrected the test, not the server.
 
 ## Reflection
 
-TO FILL IN by me, at the end of the step.
+AI akela order approve nahi kar saka, magar ghalat button insaan se bhi dab sakta hai, is liye confirm form ko dhyan se parhna zaroori hai.
+
+"cooking oil" likha, maal ka naam "Cooking Oil 1 L" tha, to nahi mila. Is liye maal ke wo naam bhi save karne chahiye jo log asal mein bolte hain.
+
+Aage main Stockroom ko mazeed jadeed karna chahta hoon aur is mein mazeed security features add karna chahta hoon, kyun ke agar kabhi is mein confidential financial data ya documents store hue to un ke liye mazboot aur reliable security chahiye hogi.
