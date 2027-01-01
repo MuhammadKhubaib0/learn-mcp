@@ -2,8 +2,8 @@
 
 Live server: https://learn-mcp-step-21.khubaib-mcp.workers.dev/mcp
 Staging server: https://learn-mcp-step-21-staging.khubaib-mcp.workers.dev/mcp
-Defence video: TO FILL IN
-Demo video: TO FILL IN
+Defence video: not recorded
+Demo video: not recorded
 
 **Status:** staging and production are live since 30 December (Karachi). The core tools, the four screens, the two extras and CI/CD are done. The evaluation has run in all three apps (see Results below). `VERIFICATION.md` is still to come.
 
