@@ -432,6 +432,10 @@ The tools come from staging's logs and the screens and checks from my answers. T
 
 **Checks:** the typecheck, the build and the architecture check pass. Without a database, 175 tests pass and 81 skip, as they should. On `dev`, one file at a time, all pass: `dates` 6, `orders` 9, `stock` 10, `products` 10, `company-admin` 6, `audit` 4, `widgets` 4 and `cross-tenant` 10. `dates` stopped once first, because my test gave a waiting order a decision time, which the table refuses. I corrected the test, not the server.
 
+## Sign-in fix and CI run #4
+
+The sign-in page fix (hide the Name field on sign in and `/accept-invitation`, and readable link colours in light and dark mode) is committed and pushed. CI run #4 is green, including the production deploy.
+
 ## Reflection
 
 AI akela order approve nahi kar saka, magar ghalat button insaan se bhi dab sakta hai, is liye confirm form ko dhyan se parhna zaroori hai.
