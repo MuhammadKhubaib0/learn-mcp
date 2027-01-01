@@ -436,6 +436,93 @@ The tools come from staging's logs and the screens and checks from my answers. T
 
 The sign-in page fix (hide the Name field on sign in and `/accept-invitation`, and readable link colours in light and dark mode) is committed and pushed. CI run #4 is green, including the production deploy.
 
+## Required reading
+
+I would sell a ready reorder list every week: what to order and how much. I would sell it to footwear wholesalers, because this is a niche I have experience in. I would charge PKR 5,000 per list. This is a starting price to keep the client comfortable.
+
+The app does not yet store shoe sizes or colours, and the list is not sent automatically. I would start with one paid pilot. This price is not the same as the EUR 100 a month the client stated, and it has not been agreed with the client.
+
+## Architecture diagram
+
+```mermaid
+flowchart LR
+  subgraph Clients["Clients"]
+    Person["Manager or staff<br/>browser"]
+    Claude["Claude<br/>claude.ai / Desktop"]
+    ChatGPT["ChatGPT<br/>custom MCP server"]
+  end
+
+  subgraph Worker["Cloudflare Worker: learn-mcp-step-21"]
+    Entry["src/index.ts<br/>routing and auth pages"]
+    Pages["HTML pages<br/>sign-in · consent<br/>company picker · invitation"]
+    Auth["Better Auth<br/>email/password · OAuth 2.1 · JWT"]
+    Gate["/mcp gate<br/>requireMcpAuth → scopes → resolveTenant"]
+    Handler["createMcpHandler<br/>new McpServer every request"]
+    Surface["21 tools · 4 static widgets<br/>2 skills · 4 prompts · 2 resources"]
+    Wrapper["withTenant / companyRead<br/>tenant · rate limit · logs"]
+    DB["src/db.ts<br/>one transaction per call<br/>set app.tenant_id"]
+    Audit["audit writer<br/>after response, waitUntil"]
+  end
+
+  D1[("Cloudflare D1<br/>auth data, users, sessions,<br/>companies, members, invitations")]
+  RL["USER_LIMIT<br/>60 calls/min per user"]
+  HD["Cloudflare Hyperdrive<br/>query caching off"]
+  Neon[("Neon Postgres<br/>10 business tables<br/>forced row-level security")]
+
+  Person <-->|"HTTPS pages"| Entry
+  Claude <-->|"MCP /mcp + OAuth"| Entry
+  ChatGPT <-->|"MCP /mcp + OAuth"| Entry
+  Entry --> Pages
+  Entry -->|"/api/auth/* and /.well-known/*"| Auth
+  Pages -->|"sign-in and consent posts"| Auth
+  Auth <-->|"reads and writes"| D1
+  Entry -->|"/mcp"| Gate
+  Gate -->|"membership and role every request"| D1
+  Gate --> Handler
+  Handler --> Surface
+  Surface --> Wrapper
+  Wrapper --> RL
+  Wrapper -->|"business tools"| DB
+  Wrapper -->|"people tools and get_started"| D1
+  Wrapper -.->|"audit row"| Audit
+  Audit -->|"as stockroom_auditor"| DB
+  DB -->|"connector role stockroom_app"| HD
+  HD --> Neon
+```
+
+**How to read it.** A client reaches the Worker at `/mcp` with an OAuth access token. `src/index.ts` checks the token, scopes and company membership before the MCP handler runs. Every request gets a fresh `McpServer`, and every tool goes through `withTenant`; resources and skills go through `companyRead`. Business data reaches Neon only through `src/db.ts`, Hyperdrive and the `stockroom_app` role, with `app.tenant_id` set inside each transaction and forced row-level security on every business table. Sign-in data, companies, members and invitations live in D1. The audit writer runs after the response and switches to `stockroom_auditor`. Widgets are static HTML served as `ui://` resources; company data reaches them only in tool results.
+
+The Worker secrets are `BETTER_AUTH_SECRET` (read only by `src/auth.ts`) and `REQUEST_STATE_SECRET` (read only by `src/confirm.ts`, which seals confirmations). Staging (`learn-mcp-step-21-staging`) runs the same code with its own D1 database, Hyperdrive, Neon branch and rate-limit namespaces. See [ARCHITECTURE.md](ARCHITECTURE.md) for the boundaries and the checks that enforce them.
+
+## Setup steps for a new client
+
+Use the production URL for real client data. Staging is only for demos and tests.
+
+1. **Connect the app.** In Claude, add a custom connector with this URL: `https://learn-mcp-step-21.khubaib-mcp.workers.dev/mcp`. In ChatGPT, add the same URL as a custom MCP server (in ChatGPT Plugins on the web, formerly developer mode). The client can connect in one or both apps.
+2. **Create the manager account.** The app opens Stockroom's sign-in page. Choose **New here? Create an account**, enter your name, email and a password of at least 8 characters. On first sign-in, Stockroom creates a personal company named `<your name>'s company` and makes you its manager. Check the Allow screen and choose **Allow**.
+3. **Pick the company when asked.** If you belong to more than one company, the app shows **Which company?** after sign-in. The connection works in the company you pick and only that company. To switch later, disconnect and reconnect the app and pick the other company.
+4. **Set currency, time zone and review notes.** A new company starts with PKR, Asia/Karachi and no review notes. A manager can change them in the chat, for example: `Change our currency to PKR and our time zone to Asia/Karachi.` Review notes are short rules shown during the weekly review, one per line, up to 1,000 characters, for example: `Set our review notes to: No frozen goods before Eid.` A change asks for confirmation. Changing the currency only changes the label; it converts nothing.
+5. **Add the products.** A manager adds each product with a code, full name, unit, reorder level and target level (target must be higher than reorder level). Other names are optional. Example: `Add product TEA-500: Black Tea 500 g, unit box, reorder at 10, target 40. Also called chai patti and چائے پتی.` A code is up to 20 letters, digits or hyphens and cannot be changed later. Names must be unique within the company. Start with the 20 most important products, then add the rest over the next days.
+6. **Add suppliers and pack prices.** Ask for a supplier with a name and delivery days, and optionally its smallest order and a note. Example: `Add supplier Indus Grains: 3 days delivery, smallest order PKR 15,000, note closed on Fridays.` Then set a price per pack: `Indus Grains sells Basmati Rice 5 kg in packs of 12 bags for PKR 18,000. Make it the preferred supplier.` The first supplier for a product becomes preferred automatically. Prices are for a pack, not one unit.
+7. **Enter the first count.** Stock starts as **not counted yet**, never as zero. After the products exist, count the shelf and record the opening count once per product: `We counted Black Tea 500 g for the first time: 8 boxes.` Other movements are refused until the product has its first count. A manager can correct a wrong count with confirmation, and the old movements stay.
+8. **Invite staff and other managers.** A manager asks in the chat: `Invite ali@example.com as staff.` After confirming, the app gives a link. Stockroom sends no email, so the manager passes the link on. It lasts 24 hours, works once and only for that exact email. The person opens it, signs in or creates an account with that email, and presses **Join the company**. Then, in Claude or ChatGPT, they connect the app (or disconnect and reconnect it) and pick the new company.
+9. **Start using it.** Staff can record goods in, out or damaged, enter first counts and prepare orders. Everyone can ask **What is running low?** or **What should we reorder?** A manager approves orders with a confirmation, and a manager sees the total stock value on the dashboard. The order is not sent to the supplier; the manager gets the order text to send.
+
+**What is shared:** every company uses the same deployed server. The company comes only from the signed-in connection, and each company's business rows are separated by `org_id` and forced row-level security. A new client does not need a new Worker, D1 database or Neon branch. To deploy or roll back the server itself, see [RELEASE.md](RELEASE.md).
+
+## Demo script (three minutes)
+
+**Before recording:** sign in as the manager of the staging grocery test company, `Karachi traders's company`, using `https://learn-mcp-step-21-staging.khubaib-mcp.workers.dev/mcp`. The data is grocery test data (tea, rice, sugar, oil, salt), not the footwear wholesaler's data. Disconnect other apps so every answer comes from Stockroom only. Open a new chat. Claude is used below; in ChatGPT the manager confirmation is a two-step fallback instead of a form. The expected figures match the staging checks recorded on 30 December 2026 and 2 January 2027. If you already recorded this demo and made the extra tea order, cancel that order (not PO-0002) first, so the form suggests tea again.
+
+| Time | What to do and say |
+| --- | --- |
+| 0:00–0:20 | **The problem.** No clicks. Say: "A footwear wholesaler tracks stock by hand in a register. One employee spends about three hours a week counting cartons to check quantity and value. Reports come late, and slow stock can pile up without warning. This demo runs on staging with grocery test data, not footwear data." |
+| 0:20–0:45 | **Low stock.** Type: `What is running low?` The stock table opens filtered to low products. Say: "Rice is at 12 bags and tea at 8 boxes, both at or below their reorder levels. Salt says 'not counted yet', not zero, because nobody has counted its shelf yet." |
+| 0:45–1:20 | **Reorder suggestion.** Type: `What should we reorder?` The reorder form opens. Say: "The server works out the quantity: target minus stock minus what is already on order, rounded up to full packs. It suggests 36 bags of rice from Indus Grains for PKR 54,000 and 10 boxes of tea from Clifton Wholesale for PKR 8,500, PKR 62,500 together. Salt is not guessed because it is not counted." |
+| 1:20–2:05 | **Create and approve with confirmation.** Under Clifton Wholesale, press **Make this order**. The card shows the saved order number and that it waits for a manager. Type `Approve PO-` followed by that number. A confirmation form shows the order; read it and choose Yes or Allow. Say: "Staff can prepare an order, but only a manager can approve it, and the manager confirms exactly what was shown. The app now gives the order text to send to the supplier; it does not contact the supplier." |
+| 2:05–2:30 | **Dashboard.** Type: `Give me an overview`. The dashboard opens. Say: "This is the whole stockroom in a few numbers: low stock, what is not counted, orders waiting and on the way, and the five lowest products. As a manager I also see the total stock value at today's preferred-supplier prices, not an accountant's valuation. Staff do not see the total." |
+| 2:30–2:55 | **Honest limits.** Say: "The limits: this is grocery test data, not footwear data. This version has no shoe sizes or colours, no daily sales report, no storage-space tracking and no automatic stock plan. It suggests reorders when asked, and approval gives you an order text to send yourself." Stop at 2:55, under the three-minute limit. |
+
 ## Reflection
 
 AI akela order approve nahi kar saka, magar ghalat button insaan se bhi dab sakta hai, is liye confirm form ko dhyan se parhna zaroori hai.
